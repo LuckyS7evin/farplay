@@ -249,8 +249,9 @@ void Stats::plInfoCallback(void *priv, const struct pl_render_info *info)
         return;
     const uint64_t ns = info->pass->last;
     const char *desc = info->pass->shader ? info->pass->shader->description : nullptr;
-    // Passes d'upscaling : shaders Farplay (FSR1), FSR de chiaki-ng et FSRCNNX.
+    // Passes d'upscaling : shaders Farplay (FSR1, NIS), FSR de chiaki-ng et FSRCNNX.
     const bool upscale = desc && (std::strstr(desc, "Farplay FSR") || std::strstr(desc, "FidelityFX")
+                                  || std::strstr(desc, "NVIDIA Image Scaling")
                                   || std::strstr(desc, "feature map") || std::strstr(desc, "mapping ")
                                   || std::strstr(desc, "sub-band") || std::strstr(desc, "aggregation"));
     QMutexLocker lock(&s->mutex);

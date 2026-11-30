@@ -40,7 +40,7 @@ SessionLog::SessionLog(StreamSession *session, uint32_t level_mask, const QStrin
 		}
 	}
 
-	CHIAKI_LOGI(&log, "Chiaki Version " CHIAKI_VERSION);
+	CHIAKI_LOGI(&log, "Farplay (base chiaki-ng " CHIAKI_VERSION ")"); // FARPLAY:
 }
 
 SessionLog::~SessionLog()
@@ -206,8 +206,8 @@ QString GetLogBaseDir()
 QString CreateLogFilename()
 {
 	static const QString date_format = "yyyy-MM-dd_HH-mm-ss-zzzzzz";
-	static const QString session_log_wildcard = "chiaki_session_*.log";
-	static const QRegularExpression session_log_regex("chiaki_session_(.*).log");
+	static const QString session_log_wildcard = "farplay_session_*.log"; // FARPLAY:
+	static const QRegularExpression session_log_regex("farplay_session_(.*).log");
 
 	QString dir_str = GetLogBaseDir();
 	if(dir_str.isEmpty())
@@ -237,6 +237,6 @@ QString CreateLogFilename()
 		dir.remove(pair.first);
 	}
 
-	QString filename = "chiaki_session_" + QDateTime::currentDateTime().toString(date_format) + ".log";
+	QString filename = "farplay_session_" + QDateTime::currentDateTime().toString(date_format) + ".log";
 	return dir.absoluteFilePath(filename);
 }

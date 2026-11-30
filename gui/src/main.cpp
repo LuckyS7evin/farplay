@@ -38,6 +38,8 @@ int main(int argc, char *argv[]) { return real_main(argc, argv); }
 #endif
 
 #include <QCommandLineParser>
+#include <QSettings>
+#include <QStringList>
 #include <QMap>
 #include <QSurfaceFormat>
 
@@ -73,8 +75,38 @@ int real_main(int argc, char *argv[])
 	qRegisterMetaType<ChiakiRegistEventType>();
 	qRegisterMetaType<ChiakiLogLevel>();
 
-	QGuiApplication::setOrganizationName("Chiaki");
-	QGuiApplication::setApplicationName("Chiaki");
+	// FARPLAY: plus de « Chiaki » dans les chemins (registre, AppData\Roaming\Farplay\Farplay\log).
+	// Les réglages de chiaki (consoles appairées, profils, libplacebo) sont recopiés une fois.
+	QGuiApplication::setOrganizationName("Farplay");
+	QGuiApplication::setApplicationName("Farplay");
+	{
+		QSettings marker(QStringLiteral("Farplay"), QStringLiteral("Farplay"));
+		if(!marker.value(QStringLiteral("farplay/migrated_from_chiaki"), false).toBool())
+		{
+			auto copy = [](const QString &old_app, const QString &new_app) {
+				QSettings o(QStringLiteral("Chiaki"), old_app);
+				QSettings n(QStringLiteral("Farplay"), new_app);
+				for(const QString &k : o.allKeys())
+					if(!n.contains(k))
+						n.setValue(k, o.value(k));
+			};
+			copy(QStringLiteral("Chiaki"), QStringLiteral("Farplay"));
+			copy(QStringLiteral("pl_render_params"), QStringLiteral("pl_render_params"));
+			QSettings o(QStringLiteral("Chiaki"), QStringLiteral("Chiaki"));
+			const int count = o.beginReadArray(QStringLiteral("profiles"));
+			QStringList profiles;
+			for(int i = 0; i < count; i++)
+			{
+				o.setArrayIndex(i);
+				profiles << o.value(QStringLiteral("settings/profile_name")).toString();
+			}
+			o.endArray();
+			for(const QString &p : profiles)
+				if(!p.isEmpty())
+					copy(QStringLiteral("Chiaki-") + p, QStringLiteral("Farplay-") + p);
+			marker.setValue(QStringLiteral("farplay/migrated_from_chiaki"), true);
+		}
+	}
 	QGuiApplication::setApplicationVersion(CHIAKI_VERSION);
 	QGuiApplication::setApplicationDisplayName("Farplay " FARPLAY_GIT_HASH); // FARPLAY:
 #if defined(Q_OS_MACOS)
@@ -97,7 +129,7 @@ int real_main(int argc, char *argv[])
 		QGuiApplication::setDesktopFileName(qEnvironmentVariable("FLATPAK_ID"));
 	else
 #endif
-		QGuiApplication::setDesktopFileName("chiaki-ng");
+		QGuiApplication::setDesktopFileName("farplay"); // FARPLAY:
 
 	qputenv("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu");
 #if defined(Q_OS_WIN)
@@ -129,7 +161,7 @@ int real_main(int argc, char *argv[])
 		return 1;
 	}
 
-    SDL_SetHint(SDL_HINT_APP_NAME, "chiaki-ng");
+	SDL_SetHint(SDL_HINT_APP_NAME, "Farplay"); // FARPLAY:
 
 	if(SDL_Init(SDL_INIT_AUDIO) < 0)
 	{
@@ -204,7 +236,7 @@ int real_main(int argc, char *argv[])
 		settings.SetCurrentProfile(parser.value(profile_option));
 	Settings alt_settings(parser.isSet(profile_option) ? "" : settings.GetCurrentProfile());
 	if(!settings.GetCurrentProfile().isEmpty())
-		QGuiApplication::setApplicationDisplayName(QString("chiaki-ng:%1").arg(settings.GetCurrentProfile()));
+		QGuiApplication::setApplicationDisplayName(QString("Farplay · %1").arg(settings.GetCurrentProfile())); // FARPLAY:
 	bool use_alt_settings = false;
 	if(!parser.isSet(profile_option))
 		use_alt_settings = true;
