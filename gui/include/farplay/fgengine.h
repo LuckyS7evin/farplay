@@ -62,6 +62,9 @@ public:
     // de l'image courante (pas de traînée sur les occlusions). Remplace le contenu
     // du slot courant et recalcule sa pyramide. `strength` : part de l'historique.
     bool temporalClean(uint64_t sig_prev, uint64_t sig_cur, float strength);
+    // Affûtage adaptatif au contraste (type CAS) d'une texture, en place
+    // (après FSR temporel, qui n'affûte pas ou peu). `amount` 0..1.
+    bool sharpenInPlace(pl_tex tex, float amount);
     // Copie (avec conversion de format) d'une texture dans une autre, même taille.
     bool copyInto(pl_tex src, pl_tex dst);
 

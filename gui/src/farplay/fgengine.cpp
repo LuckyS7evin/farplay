@@ -209,7 +209,39 @@ const char *kCleanBody = R"(
     color = vec4(mix(c.rgb, hc, w), 1.0);
 )";
 
+// Affûtage adaptatif au contraste (principe de CAS d'AMD) : croix 3×3, force
+// réduite là où le contraste local est déjà fort (pas de halo), nulle à plat.
+const char *kSharpenBody = R"(
+    vec2 uv = fp_pos;
+    vec3 e = texture(src, uv).rgb;
+    vec3 b = texture(src, uv + vec2(0.0, -px.y)).rgb;
+    vec3 d = texture(src, uv + vec2(-px.x, 0.0)).rgb;
+    vec3 f = texture(src, uv + vec2(px.x, 0.0)).rgb;
+    vec3 h = texture(src, uv + vec2(0.0, px.y)).rgb;
+    vec3 mn = min(e, min(min(b, d), min(f, h)));
+    vec3 mx = max(e, max(max(b, d), max(f, h)));
+    vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
+    float peak = -1.0 / mix(8.0, 5.0, amount);
+    vec3 w = amp * peak;
+    vec3 o = (e + w * (b + d + f + h)) / (1.0 + 4.0 * w);
+    color = vec4(clamp(o, 0.0, 1.0), 1.0);
+)";
+
 } // namespace
+
+bool FgEngine::sharpenInPlace(pl_tex tex, float amount)
+{
+    if (!tex || amount <= 0.0f)
+        return true;
+    const int w = tex->params.w, h = tex->params.h;
+    if (!ensureTex(&clean_tmp_, fmt_rgba_, w, h))
+        return false;
+    const float px[2] = { 1.0f / w, 1.0f / h };
+    const float a = std::clamp(amount, 0.0f, 1.0f);
+    pl_shader_desc d = texDesc("src", tex);
+    pl_shader_var vars[2] = { vec2Var("px", px), floatVar("amount", &a) };
+    return pass(clean_tmp_, "fg-sharpen", "", kSharpenBody, &d, 1, vars, 2) && copyInto(clean_tmp_, tex);
+}
 
 bool FgEngine::temporalClean(uint64_t sig_prev, uint64_t sig_cur, float strength)
 {

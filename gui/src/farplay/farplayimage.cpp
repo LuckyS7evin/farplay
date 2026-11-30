@@ -273,7 +273,7 @@ const struct pl_hook *Image::selectHook(bool source_pq, float upscale_factor,
         hook = source_pq ? fsr_pq_ : fsr_sdr_;
         used = Stats::Upscaler::Fsr1;
     }
-    if (!hook && upscale_factor > 1.0f)
+    if (!hook && upscale_factor > 1.0f && used != Stats::Upscaler::FsrTemporal)
         used = Stats::Upscaler::Fallback; // shader indisponible → repli libplacebo, signalé
     Q_UNUSED(chiaki_hook);
     Q_UNUSED(fsrcnnx8);

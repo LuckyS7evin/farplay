@@ -330,8 +330,8 @@ bool FrameGen::renderTemporalUp(pl_renderer renderer, const pl_frame *src, uint6
     }
     // 3) FSR temporel : historique interne, sortie directement dans le slot 4K
     const bool pq = target->color.transfer == PL_COLOR_TRC_PQ;
-    const float sharp = Image::instance().sharpness() / 100.0f;
-    const bool ok = fsr_.upscale(lr, mv, sx, sy, out, !mv, pq, sharp, 1000.0f / 30.0f, ver);
+    // Affûtage interne de FSR coupé : le CAS Farplay s'applique ensuite (même rendu en 3.1 et 4).
+    const bool ok = fsr_.upscale(lr, mv, sx, sy, out, !mv, pq, 0.0f, 1000.0f / 30.0f, ver);
     stats.setTemporalUpscale(fsr_.upStatus(), fsr_.upGpuMs());
     if (ok)
         up_prev_sig_ = sig;
@@ -612,6 +612,8 @@ bool FrameGen::render(pl_renderer renderer, const struct pl_frame_mix *mix,
             const bool tup = Image::instance().upscaler() == 3
                 && renderTemporalUp(renderer, src[k], sig[k], tex[k], target, params);
             if (tup) {
+                // FSR 4 n'affûte pas (FSR 3.1 peu) : affûtage CAS selon le réglage « Netteté »
+                engine_.sharpenInPlace(tex[k], Image::instance().sharpness() / 100.0f);
                 if (!engine_.finishSlot(sig[k]))
                     return false;
             } else {

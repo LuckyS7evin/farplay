@@ -296,7 +296,27 @@ int main(int argc, char **argv)
     // fondu sur le décor et laisser le HUD intact.
     const double gain = psnr(out, fmid) - psnr(blend, fmid);
     const double hud = psnr(out, fmid, true);
-    int rc = rc_mv | rc_clean;
+    // Affûtage CAS (après FSR temporel) : doit s'exécuter et accentuer le détail
+    int rc_sharp = 0;
+    {
+        std::vector<float> before, after;
+        pl_tex t = eng.slotTexture(2);
+        if (!t || !download(vk->gpu, t, before) || !eng.sharpenInPlace(t, 0.5f) || !download(vk->gpu, t, after)) {
+            std::printf("ÉCHEC : affûtage indisponible\n");
+            rc_sharp = 1;
+        } else {
+            double e0 = 0, e1 = 0;
+            for (int y = 1; y < H - 1; y++)
+                for (int x = 1; x < W - 1; x++) {
+                    const size_t i = (size_t(y) * W + x) * 4 + 1;
+                    e0 += std::fabs(before[i] - before[i + 4]);
+                    e1 += std::fabs(after[i] - after[i + 4]);
+                }
+            std::printf("affûtage CAS : énergie des contours ×%.2f\n", e1 / e0);
+            if (!(e1 > e0 * 1.02 && e1 < e0 * 2.0)) { std::printf("ÉCHEC : affûtage hors plage\n"); rc_sharp = 1; }
+        }
+    }
+    int rc = rc_mv | rc_clean | rc_sharp;
     if (gain < 5.0) { std::printf("ÉCHEC : gain %.2f dB < 5 dB\n", gain); rc = 1; }
     if (hud < 40.0) { std::printf("ÉCHEC : HUD %.2f dB < 40 dB\n", hud); rc = 1; }
 
