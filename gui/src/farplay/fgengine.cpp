@@ -408,7 +408,9 @@ bool FgEngine::computeFlow(Slot &a, Slot &b, FlowSet &fs, int final_level)
         const bool coarsest = k == kLevels - 1;
         // Rayon de recherche (pixels du niveau) selon la qualité. Au niveau le plus
         // fin la prédiction du niveau supérieur est déjà bonne : rayon réduit.
-        static constexpr int kCoarse[3] = { 3, 4, 6 }, kMid[3] = { 1, 2, 3 }, kFine[3] = { 1, 1, 2 };
+        // Qualité : grille 4× plus dense au niveau 0 (1080p) → rayon 1 (la prédiction du
+        // niveau 1 suffit) ; un rayon 2 y coûtait ~10 ms sur RX 9070 XT.
+        static constexpr int kCoarse[3] = { 3, 4, 6 }, kMid[3] = { 1, 2, 2 }, kFine[3] = { 1, 1, 1 };
         const int radius = coarsest ? kCoarse[quality_] : (k == 0 ? kFine[quality_] : kMid[quality_]);
         char body[4096];
         const char *pred_coarse =

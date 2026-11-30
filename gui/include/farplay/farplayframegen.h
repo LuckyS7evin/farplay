@@ -196,6 +196,7 @@ private:
     std::atomic<double> lead_corr_{0.0}; // correction de la cible (s), boucle sur l'avance mesurée
     double lead_win_[60] = {}; int lead_n_ = 0; // avances de la fenêtre en cours (thread rendu)
     mutable double last_out_pts_ = -1.0, last_origin_ = -1.0, last_now_ = -1.0; // pts visé croissant (thread rendu)
+    mutable std::atomic<bool> clock_reset_{false}; // nouvelle session : oublier la cible précédente
     std::atomic<bool> base_valid_{false};
     void estimateJitter();
     bool amd_ = false;

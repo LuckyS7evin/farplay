@@ -312,6 +312,7 @@ void FrameGen::noteSourceArrival(int64_t now_us, double pts_s, bool lost)
         base_valid_.store(false, std::memory_order_relaxed);
         lead_corr_.store(0.0, std::memory_order_relaxed);
         lead_n_ = 0;
+        clock_reset_.store(true, std::memory_order_relaxed);
     }
     last_offset_ = offset;
     offsets_[arrival_head_] = offset;
@@ -381,6 +382,12 @@ bool FrameGen::displayPts(int64_t now_us, double queue_origin_s, double vsync_s,
     // précédente (ex. horloge partie trop en avance au démarrage), on ne la bloque
     // pas : on la fait avancer à mi-vitesse jusqu'à rejoindre l'estimation, sinon
     // elle resterait en avance pour toujours (le temps réel avance au même rythme).
+    // Nouvelle session (pts repartis de zéro) ou écart aberrant (> 0,25 s) : on
+    // n'impose plus la croissance par rapport à l'ancienne cible. Sinon l'horloge
+    // restait sur la position de la session précédente et ne la rattrapait qu'à
+    // mi-vitesse (frame gen bloquée à 30 pendant des minutes après une reconnexion).
+    if (clock_reset_.exchange(false, std::memory_order_relaxed) || last_out_pts_ - pts > 0.25)
+        last_now_ = -1.0;
     if (queue_origin_s == last_origin_ && last_now_ > 0.0 && pts < last_out_pts_) {
         const double step = std::clamp(now - last_now_, 0.0, 0.05);
         pts = last_out_pts_ + 0.5 * step;
