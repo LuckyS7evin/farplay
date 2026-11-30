@@ -181,7 +181,27 @@ jobs:
       - name: Create vcpkg binary cache dir
         run: New-Item -ItemType Directory -Force -Path "${{ env.VCPKG_DEFAULT_BINARY_CACHE }}" | Out-Null
 
+      # Le téléchargement de vcpkg.exe (GitHub Releases) échoue parfois sur les
+      # runners (HTTP 618) : un second essai après une minute.
       - name: Setup vcpkg
+        id: vcpkg_try1
+        continue-on-error: true
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: ${{ env.vcpkg_baseline }}
+          runVcpkgInstall: true
+          vcpkgJsonGlob: "vcpkg.json"
+        env:
+          VCPKG_BINARY_SOURCES: "clear;files,${{ env.VCPKG_DEFAULT_BINARY_CACHE }},readwrite"
+
+      - name: Attente avant nouvel essai vcpkg
+        if: steps.vcpkg_try1.outcome == 'failure'
+        run: |
+          Start-Sleep -Seconds 60
+          if (Test-Path vcpkg) { Remove-Item -Recurse -Force vcpkg }
+
+      - name: Setup vcpkg (nouvel essai)
+        if: steps.vcpkg_try1.outcome == 'failure'
         uses: lukka/run-vcpkg@v11
         with:
           vcpkgGitCommitId: ${{ env.vcpkg_baseline }}
