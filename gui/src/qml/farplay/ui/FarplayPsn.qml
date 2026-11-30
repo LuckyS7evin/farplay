@@ -39,7 +39,14 @@ FpPage {
             : "Retrouve un identifiant de compte à partir du pseudo PSN."
     scrollable: !(webAvailable && !external && mode !== "lookup")
     hints: logOpen ? [["✕", logDone ? "Fermer" : ""]] : [["✕", "Valider"], ["○", "Retour"]]
-    onBack: { if (!logOpen) page.closePage() }
+    onBack: {
+        if (!logOpen) page.closePage()
+        else if (logDone) { logOpen = false; root.showMainView() }   // Échap/○ = « Fermer » du journal
+    }
+
+    // Le journal est modal : le formulaire et le bouton Retour derrière lui ne sont plus atteignables.
+    Binding { target: page.flick; property: "enabled"; value: !page.logOpen }
+    Binding { target: page.backButton; property: "enabled"; value: !page.logOpen }
 
     function closePage() {
         if (webHost.web) {

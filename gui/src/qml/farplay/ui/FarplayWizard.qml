@@ -18,7 +18,7 @@ FocusScope {
     function next() { if (step < 2) step++; else done() }
     onStepChanged: nextBtn.forceActiveFocus()
 
-    Keys.onEscapePressed: done()
+    Keys.onEscapePressed: { if (step > 0) step--; else done() }   // ○ : étape précédente, puis quitter l'assistant
     Component.onCompleted: nextBtn.forceActiveFocus()
 
     component Body: Text {

@@ -4,8 +4,12 @@
 
 #include <libplacebo/renderer.h>
 #include <libplacebo/shaders/custom.h>
+#include <libplacebo/shaders/lut.h>
 
 #include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QMutexLocker>
 #include <QQmlEngine>
 #include <QSettings>
 
@@ -95,6 +99,42 @@ Image::Image(QObject *parent)
     contrast_.store(std::clamp(st.value(QStringLiteral("image/contrast"), 0).toInt(), -50, 50));
     saturation_.store(std::clamp(st.value(QStringLiteral("image/saturation"), 0).toInt(), -50, 50));
     vibrance_.store(std::clamp(st.value(QStringLiteral("image/vibrance"), 0).toInt(), 0, 100));
+    lut_path_ = st.value(QStringLiteral("image/lut_path")).toString();
+    lut_gen_.store(1);
+}
+
+QString Image::lutPath() const { QMutexLocker l(&lut_mutex_); return lut_path_; }
+QString Image::lutName() const { QMutexLocker l(&lut_mutex_); return lut_path_.isEmpty() ? QString() : QFileInfo(lut_path_).fileName(); }
+QString Image::lutError() const { QMutexLocker l(&lut_mutex_); return lut_error_; }
+
+void Image::setLutPath(const QString &path)
+{
+    {
+        QMutexLocker l(&lut_mutex_);
+        if (path == lut_path_)
+            return;
+        lut_path_ = path;
+        lut_error_.clear();
+    }
+    QSettings st = farplaySettings();
+    st.setValue(QStringLiteral("image/lut_path"), path);
+    lut_gen_.fetch_add(1);
+    emit lutErrorChanged();
+    emit changed();
+}
+
+void Image::pickLut()
+{
+    const QString start = lutPath().isEmpty() ? QString() : QFileInfo(lutPath()).absolutePath();
+    const QString f = QFileDialog::getOpenFileName(nullptr, QStringLiteral("Choisir une LUT 3D"), start,
+                                                   QStringLiteral("LUT 3D (*.cube)"));
+    if (!f.isEmpty())
+        setLutPath(f);
+}
+
+void Image::clearLut()
+{
+    setLutPath(QString());
 }
 
 void Image::registerQml()
@@ -266,6 +306,36 @@ int Image::buildHooks(const struct pl_hook *upscale_hook, const struct pl_hook *
 
 void Image::applyRenderParams(struct pl_render_params *params)
 {
+    // LUT 3D : (re)chargée sur le thread de rendu quand le choix change.
+    const int gen = lut_gen_.load();
+    if (gen != lut_loaded_gen_) {
+        lut_loaded_gen_ = gen;
+        pl_lut_free(&lut_);
+        const QString path = lutPath();
+        QString err;
+        if (!path.isEmpty()) {
+            QFile f(path);
+            if (!f.open(QIODevice::ReadOnly)) {
+                err = QStringLiteral("fichier illisible");
+            } else {
+                const QByteArray data = f.readAll();
+                lut_ = pl_lut_parse_cube(nullptr, data.constData(), static_cast<size_t>(data.size()));
+                if (!lut_)
+                    err = QStringLiteral("format .cube non reconnu");
+            }
+        }
+        {
+            QMutexLocker l(&lut_mutex_);
+            lut_error_ = err;
+        }
+        QMetaObject::invokeMethod(this, [this]() { emit lutErrorChanged(); }, Qt::QueuedConnection);
+    }
+    if (lut_) {
+        // LUT « créative » sur les valeurs encodées (comme ReShade / DaVinci)
+        params->lut = lut_;
+        params->lut_type = PL_LUT_NATIVE;
+    }
+
     switch (deband()) {
     case 0: params->deband_params = nullptr; break;
     case 1: params->deband_params = &kDebandLow; break;

@@ -608,16 +608,6 @@ Item {
     }
 
     Component {
-        id: manualHostDialogComponent
-        ManualHostDialog { }
-    }
-
-    Component {
-        id: settingsDialogComponent
-        SettingsDialog { }
-    }
-
-    Component {
         id: displaySettingsDialogComponent
         DisplaySettingsDialog { }
     }
@@ -632,33 +622,4 @@ Item {
         PlaceboColorMappingDialog { }
     }
 
-    Component {
-        id: profileDialogComponent
-        ProfileDialog { }
-    }
-
-    Component {
-        id: consolePinDialogComponent
-        ConsolePinDialog { }
-    }
-
-    Component {
-        id: steamShortcutDialogComponent
-        SteamShortcutDialog { }
-    }
-
-    Component {
-        id: psnTokenDialogComponent
-        PSNTokenDialog { }
-    }
-
-    Component {
-        id: registDialogComponent
-        RegistDialog { }
-    }
-
-    Component {
-        id: controllerMappingDialogComponent
-        ControllerMappingDialog { }
-    }
 }

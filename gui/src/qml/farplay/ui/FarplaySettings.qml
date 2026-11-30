@@ -510,7 +510,7 @@ FocusScope {
                         }
                         FpSettingRow {
                             divider: true
-                            visible: FarplayFrameGen.engine === 1
+                            visible: FarplayFrameGen.engine === 1 && Farplay.devMode
                             title: "Diagnostic FSR"
                             description: "Images générées seules : affiche uniquement les images produites par FSR (sans alternance). Vue AMD : écran de diagnostic d'AMD. Non mémorisé."
                             FpSegmented {
@@ -640,6 +640,17 @@ FocusScope {
                         }
                         FpSettingRow {
                             divider: true
+                            title: "LUT 3D (.cube)"
+                            description: FarplayImage.lutError !== "" ? "Erreur : " + FarplayImage.lutError
+                                : (FarplayImage.lutName !== "" ? "Active : " + FarplayImage.lutName
+                                   : "Étalonnage complet à partir d'un fichier .cube (ReShade, DaVinci Resolve…).")
+                            FpButton {
+                                text: FarplayImage.lutName !== "" ? "Retirer" : "Choisir…"
+                                onClicked: FarplayImage.lutName !== "" ? FarplayImage.clearLut() : FarplayImage.pickLut()
+                            }
+                        }
+                        FpSettingRow {
+                            divider: true
                             title: "Revenir aux couleurs d'origine"
                             FpButton {
                                 text: "Réinitialiser"
@@ -663,11 +674,11 @@ FocusScope {
                         subtitle: "Synchronisation de l'image et statistiques en jeu."
                         FpSettingRow {
                             title: "Synchronisation"
-                            description: "VSync = fluide sans déchirure. Mailbox = latence minimale."
+                            description: "VSync = fluide sans déchirure. Mailbox = latence minimale. VRR = chaque image part dès qu'elle est prête, pour un écran FreeSync / G-Sync avec la VRR activée (sinon déchirures possibles)."
                             FpSegmented {
-                                model: ["VSync (FIFO)", "Mailbox"]
-                                currentIndex: Farplay.mailbox ? 1 : 0
-                                onActivated: (i) => Farplay.mailbox = (i === 1)
+                                model: ["VSync (FIFO)", "Mailbox", "VRR"]
+                                currentIndex: Farplay.mailbox ? 1 : (Farplay.vrr ? 2 : 0)
+                                onActivated: (i) => { if (i === 2) Farplay.vrr = true; else { Farplay.vrr = false; Farplay.mailbox = (i === 1) } }
                             }
                         }
                         FpSettingRow {
@@ -687,6 +698,15 @@ FocusScope {
                             FpSwitch {
                                 checked: Farplay.csvLogging
                                 onToggled: (c) => Farplay.csvLogging = c
+                            }
+                        }
+                        FpSettingRow {
+                            divider: true
+                            title: "Mode développeur"
+                            description: "Affiche les lignes techniques de l'overlay (file et attente de la frame gen) et les diagnostics FSR."
+                            FpSwitch {
+                                checked: Farplay.devMode
+                                onToggled: (c) => Farplay.devMode = c
                             }
                         }
                     }

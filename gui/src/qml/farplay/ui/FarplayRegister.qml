@@ -22,7 +22,7 @@ FpPage {
     title: "Appairer une console"
     subtitle: "Associez la PS5 ou la PS4 à Farplay pour pouvoir jouer."
     hints: registering ? [["✕", finished ? "Fermer" : ""]] : [["✕", "Valider"], ["○", "Retour"]]
-    onBack: { if (!registering) root.closeDialog() }
+    onBack: { if (!registering || finished) root.closeDialog() }
 
     readonly property bool canSubmit: hostField.hasText && pinField.acceptable && pinField.text.length === 8
         && cpinField.acceptable
@@ -51,6 +51,9 @@ FpPage {
             logFlick.contentY = 0
         }
     }
+
+    // Pendant l'appairage, le bouton Retour de l'en-tête reste inatteignable (le calque gère Échap/Fermer).
+    Binding { target: page.backButton; property: "enabled"; value: !page.registering }
 
     Component.onCompleted: {
         hostField.text = host

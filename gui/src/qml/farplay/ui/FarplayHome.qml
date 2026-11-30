@@ -23,6 +23,9 @@ Item {
         else Chiaki.connectToHost(list.currentIndex)
     }
 
+    // ○ / Échap sur l'accueil : confirmation avant de quitter (comme l'ancienne vue chiaki-ng).
+    Keys.onEscapePressed: root.showConfirmDialog("Quitter Farplay", "Voulez-vous vraiment quitter l'application ?", () => Qt.quit())
+
     Component.onCompleted: {
         list.forceActiveFocus()
         askPsn.start()

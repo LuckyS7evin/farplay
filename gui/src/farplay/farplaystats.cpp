@@ -5,6 +5,7 @@
 #include "qmlmainwindow.h"
 #include "streamsession.h"
 #include "chiaki/time.h"
+#include "chiaki/videoreceiver.h"
 #include "farplay/farplayimage.h"
 #include "farplay/farplayframegen.h"
 
@@ -70,7 +71,7 @@ RingStats computeStats(const SampleRing<N> &r)
 QString presentModeName(int mode)
 {
     switch (mode) {
-    case kVkPresentImmediate: return QStringLiteral("Immediate");
+    case kVkPresentImmediate: return QStringLiteral("Immédiat (VRR)");
     case kVkPresentMailbox: return QStringLiteral("Mailbox");
     case kVkPresentFifo: return QStringLiteral("FIFO (VSync)");
     case kVkPresentFifoRelaxed: return QStringLiteral("FIFO relaxed");
@@ -133,6 +134,8 @@ Stats::Stats(QObject *parent)
     QSettings st(QStringLiteral("Farplay"), QStringLiteral("Farplay"));
     overlay_level = std::clamp(st.value(QStringLiteral("overlay/level"), 1).toInt(), 0, 2);
     mailbox_enabled.store(st.value(QStringLiteral("present/mailbox"), false).toBool());
+    vrr_enabled.store(!mailbox_enabled.load() && st.value(QStringLiteral("present/vrr"), false).toBool());
+    dev_mode.store(st.value(QStringLiteral("ui/dev_mode"), false).toBool());
     timer.setInterval(500); // 2 Hz : chaque mise à jour QML déclenche un rendu de la scène Qt Quick
     timer.setTimerType(Qt::CoarseTimer);
     connect(&timer, &QTimer::timeout, this, &Stats::tick);
@@ -381,6 +384,7 @@ void Stats::setSessionActive(bool active)
         scene_cuts.store(0, std::memory_order_relaxed);
         dup_seen.store(0, std::memory_order_relaxed);
         dup_dropped.store(0, std::memory_order_relaxed);
+        chiaki_video_receiver_farplay_counters(&fec_base_ok, &fec_base_fail, &key_base);
         timer.start();
     } else {
         // Aucune activité au repos (exigence : < 1 % CPU hors session).
@@ -405,7 +409,33 @@ void Stats::setMailbox(bool enabled)
     if (enabled == mailbox())
         return;
     mailbox_enabled.store(enabled);
-    QSettings(QStringLiteral("Farplay"), QStringLiteral("Farplay")).setValue(QStringLiteral("present/mailbox"), enabled);
+    if (enabled)
+        vrr_enabled.store(false);
+    QSettings st(QStringLiteral("Farplay"), QStringLiteral("Farplay"));
+    st.setValue(QStringLiteral("present/mailbox"), enabled);
+    st.setValue(QStringLiteral("present/vrr"), vrr());
+    emit mailboxChanged();
+}
+
+void Stats::setDevMode(bool enabled)
+{
+    if (enabled == devMode())
+        return;
+    dev_mode.store(enabled);
+    QSettings(QStringLiteral("Farplay"), QStringLiteral("Farplay")).setValue(QStringLiteral("ui/dev_mode"), enabled);
+    emit mailboxChanged();
+}
+
+void Stats::setVrr(bool enabled)
+{
+    if (enabled == vrr())
+        return;
+    vrr_enabled.store(enabled);
+    if (enabled)
+        mailbox_enabled.store(false);
+    QSettings st(QStringLiteral("Farplay"), QStringLiteral("Farplay"));
+    st.setValue(QStringLiteral("present/mailbox"), mailbox());
+    st.setValue(QStringLiteral("present/vrr"), enabled);
     emit mailboxChanged();
 }
 
@@ -546,6 +576,15 @@ void Stats::tick()
     s[QStringLiteral("packetLoss")] = n.packet_loss * 100.0;
     s[QStringLiteral("framesLost")] = n.frames_lost;
     s[QStringLiteral("rttMs")] = n.rtt_ms;
+    {
+        // FEC : images reconstruites grâce aux paquets de correction ; échecs = image
+        // perdue (la PS5 renvoie alors une image clé). Cumulés sur la session.
+        uint32_t ok = 0, fail = 0, key = 0;
+        chiaki_video_receiver_farplay_counters(&ok, &fail, &key);
+        s[QStringLiteral("fecRepaired")] = static_cast<int>(ok - fec_base_ok);
+        s[QStringLiteral("fecFailed")] = static_cast<int>(fail - fec_base_fail);
+        s[QStringLiteral("keyframes")] = static_cast<int>(key - key_base);
+    }
     s[QStringLiteral("targetBitrate")] = n.target_bitrate_mbps;
     s[QStringLiteral("requestedBitrate")] = n.requested_bitrate_mbps;
 
@@ -683,7 +722,7 @@ void Stats::writeCsv(const QVariantMap &s)
                "upscaler,upscale_factor,gpu_upscale_avg_ms,gpu_upscale_p99_ms,out_resolution,output,src_peak_nits,"
                "requested_bitrate_mbps,target_bitrate_mbps,"
                "fg_state,fps_gen,fg_pyr_ms,fg_flow_ms,fg_synth_ms,fg_cost_ms,fg_delay_ms,"
-               "fps_out_1pct_low,pacing_margin_ms,audio_delay_ms,fps_distinct,gpu_denoise_avg_ms,fg_wait_pct,fg_calls_per_s,fg_wait_detail,fg_queue_detail,fsr_status,scene_cuts,dup_seen,dup_dropped\n";
+               "fps_out_1pct_low,pacing_margin_ms,audio_delay_ms,fps_distinct,gpu_denoise_avg_ms,fg_wait_pct,fg_calls_per_s,fg_wait_detail,fg_queue_detail,fsr_status,scene_cuts,dup_seen,dup_dropped,fec_repaired,fec_failed,keyframes\n";
         emit csvLoggingChanged();
     }
     const double t = ((int64_t)chiaki_time_now_monotonic_us() - session_start_us) / 1e6;
@@ -702,7 +741,7 @@ void Stats::writeCsv(const QVariantMap &s)
         << f("requestedBitrate") << ',' << f("targetBitrate") << ','
         << str("fgState") << ',' << f("fpsGen") << ',' << f("fgPyrMs") << ',' << f("fgFlowMs") << ','
         << f("fgSynthMs") << ',' << f("fgCostMs") << ',' << f("fgDelayMs") << ','
-        << f("fpsOut1Low") << ',' << f("pacingMarginMs") << ',' << f("audioDelayMs") << ',' << f("fpsDistinct") << ',' << f("gpuDenoiseAvg") << ',' << f("fgWaitPct") << ',' << f("fgCallsPerSec") << ",\"" << str("fgWaitDetail") << "\",\"" << str("fgQueueDetail") << "\",\"" << str("fsrStatus") << "\"," << str("sceneCuts") << ',' << str("dupSeen") << ',' << str("dupDropped") << '\n';
+        << f("fpsOut1Low") << ',' << f("pacingMarginMs") << ',' << f("audioDelayMs") << ',' << f("fpsDistinct") << ',' << f("gpuDenoiseAvg") << ',' << f("fgWaitPct") << ',' << f("fgCallsPerSec") << ",\"" << str("fgWaitDetail") << "\",\"" << str("fgQueueDetail") << "\",\"" << str("fsrStatus") << "\"," << str("sceneCuts") << ',' << str("dupSeen") << ',' << str("dupDropped") << ',' << str("fecRepaired") << ',' << str("fecFailed") << ',' << str("keyframes") << '\n';
     out.flush();
 }
 

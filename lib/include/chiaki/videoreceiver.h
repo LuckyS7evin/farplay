@@ -45,6 +45,12 @@ CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receive
 CHIAKI_EXPORT void chiaki_video_receiver_fini(ChiakiVideoReceiver *video_receiver);
 
 /**
+ * FARPLAY: compteurs cumulés depuis le lancement (lecture sans verrou, un seul écrivain) :
+ * images réparées par FEC, échecs de FEC, images clés (I) reçues.
+ */
+CHIAKI_EXPORT void chiaki_video_receiver_farplay_counters(uint32_t *fec_repaired, uint32_t *fec_failed, uint32_t *keyframes);
+
+/**
  * Called after receiving the Stream Info Packet.
  *
  * @param video_receiver

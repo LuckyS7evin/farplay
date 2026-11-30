@@ -8,8 +8,11 @@
 #pragma once
 
 #include <QObject>
+#include <QMutex>
+#include <QString>
 #include <atomic>
 
+#include <libplacebo/shaders/lut.h>
 #include <libplacebo/gpu.h>
 #include <libplacebo/colorspace.h>
 
@@ -40,6 +43,11 @@ class Image : public QObject
     Q_PROPERTY(int contrast READ contrast WRITE setContrast NOTIFY changed)
     Q_PROPERTY(int saturation READ saturation WRITE setSaturation NOTIFY changed)
     Q_PROPERTY(int vibrance READ vibrance WRITE setVibrance NOTIFY changed)
+    // LUT 3D au format .cube (ReShade, DaVinci…) appliquée aux images reçues ; vide = aucune
+    Q_PROPERTY(QString lutPath READ lutPath NOTIFY changed)
+    Q_PROPERTY(QString lutName READ lutName NOTIFY changed)
+    // Dernière erreur de chargement de la LUT (vide si chargée)
+    Q_PROPERTY(QString lutError READ lutError NOTIFY lutErrorChanged)
 
 public:
     static Image &instance();
@@ -67,6 +75,12 @@ public:
     void setVibrance(int v);
     Q_INVOKABLE void resetRecommended();
     Q_INVOKABLE void resetColor();
+    QString lutPath() const;
+    QString lutName() const;
+    QString lutError() const;
+    // Ouvre un sélecteur de fichier .cube (thread GUI)
+    Q_INVOKABLE void pickLut();
+    Q_INVOKABLE void clearLut();
 
     // --- thread de rendu ---
     void initGpu(pl_gpu gpu);
@@ -97,6 +111,7 @@ public:
 
 signals:
     void changed();
+    void lutErrorChanged();
 
 private:
     explicit Image(QObject *parent = nullptr);
@@ -115,6 +130,14 @@ private:
     std::atomic<int> saturation_{0};
     std::atomic<int> vibrance_{0};
     const struct pl_hook *nis_ = nullptr;
+    // LUT : chemin (thread GUI, sous verrou) et LUT chargée (thread de rendu)
+    mutable QMutex lut_mutex_;
+    QString lut_path_;
+    QString lut_error_;
+    std::atomic<int> lut_gen_{0};
+    int lut_loaded_gen_ = -1;
+    pl_custom_lut *lut_ = nullptr;
+    void setLutPath(const QString &path);
     const struct pl_hook *post_color_ = nullptr;
 
     pl_gpu gpu_ = nullptr;

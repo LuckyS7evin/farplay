@@ -134,8 +134,8 @@ Rectangle {
                 color: overlay.s.fgActive ? overlay.cMint : overlay.cIvory
             }
 
-            Key { text: "Attente FG"; visible: !!overlay.s.fgWaitDetail && overlay.s.fgWaitPct > 0 }
-            Val { text: overlay.s.fgWaitDetail || ""; color: overlay.cDim; visible: !!overlay.s.fgWaitDetail && overlay.s.fgWaitPct > 0 }
+            Key { text: "Attente FG"; visible: Farplay.devMode && !!overlay.s.fgWaitDetail && overlay.s.fgWaitPct > 0 }
+            Val { text: overlay.s.fgWaitDetail || ""; color: overlay.cDim; visible: Farplay.devMode && !!overlay.s.fgWaitDetail && overlay.s.fgWaitPct > 0 }
 
             Key { text: "Moteur FG" }
             Val {
@@ -143,8 +143,8 @@ Rectangle {
                 color: (overlay.s.fsrStatus || "").indexOf("erreur") >= 0 || (overlay.s.fsrStatus || "").indexOf("indisponible") >= 0 ? overlay.cAlert : overlay.cIvory
             }
 
-            Key { text: "File FG"; visible: overlay.s.fgActive !== undefined && !!overlay.s.fgQueueDetail }
-            Val { text: overlay.s.fgQueueDetail || ""; color: overlay.cDim; wrapMode: Text.WordWrap; Layout.maximumWidth: 520; visible: !!overlay.s.fgQueueDetail }
+            Key { text: "File FG"; visible: Farplay.devMode && overlay.s.fgActive !== undefined && !!overlay.s.fgQueueDetail }
+            Val { text: overlay.s.fgQueueDetail || ""; color: overlay.cDim; wrapMode: Text.WordWrap; Layout.maximumWidth: 520; visible: Farplay.devMode && !!overlay.s.fgQueueDetail }
 
             Key { text: "GPU frame gen" }
             Val {
@@ -183,6 +183,15 @@ Rectangle {
             Val {
                 text: "%1 % paquets · %2 images".arg(overlay.n1(overlay.s.packetLoss)).arg(overlay.s.framesLost === undefined ? "—" : overlay.s.framesLost)
                 color: (overlay.s.packetLoss > 1 || overlay.s.framesLost > 0) ? overlay.cAlert : overlay.cIvory
+            }
+
+            Key { text: "Flux vidéo" }
+            Val {
+                text: "FEC réparées %1 · échecs %2 · images clés %3"
+                    .arg(overlay.s.fecRepaired === undefined ? "—" : overlay.s.fecRepaired)
+                    .arg(overlay.s.fecFailed === undefined ? "—" : overlay.s.fecFailed)
+                    .arg(overlay.s.keyframes === undefined ? "—" : overlay.s.keyframes)
+                color: overlay.s.fecFailed > 0 ? overlay.cAlert : overlay.cIvory
             }
 
             Key { text: "Journal CSV" }

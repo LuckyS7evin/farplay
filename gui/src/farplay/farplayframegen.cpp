@@ -614,6 +614,7 @@ bool FrameGen::render(pl_renderer renderer, const struct pl_frame_mix *mix,
     p.num_hooks = 0;
     p.deband_params = nullptr;
     p.color_adjustment = nullptr;
+    p.lut = nullptr; // LUT déjà appliquée aux images reçues
     p.peak_detect_params = nullptr;
     p.deinterlace_params = nullptr;
     p.frame_mixer = nullptr;

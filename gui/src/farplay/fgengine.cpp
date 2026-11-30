@@ -57,6 +57,11 @@ const char *kLumaBody = R"(
     color = vec4(0.25 * s, 0.0, 0.0, 1.0);
 )";
 
+// Luminance du niveau 0 en mode qualité (1/2 de la sortie) : moyenne 2×2, une lecture bilinéaire.
+const char *kLumaBody2 = R"(
+    color = vec4(fp_lum(fp_pos), 0.0, 0.0, 1.0);
+)";
+
 // Réduction ×2 : une lecture bilinéaire au coin commun des 4 texels source.
 const char *kDownBody = R"(
     color = vec4(texture(src, fp_pos).r, 0.0, 0.0, 1.0);
@@ -225,8 +230,13 @@ void FgEngine::setQuality(int q)
     q = std::clamp(q, 0, 2);
     if (q == quality_)
         return;
+    const bool base_changed = (q == 2) != (quality_ == 2);
     quality_ = q;
     fwd_.valid = bwd_.valid = false;
+    // La taille de la pyramide change : les images en cache sont à refaire.
+    if (base_changed)
+        for (Slot &s : slots_)
+            s.valid = false;
 }
 
 void FgEngine::destroyFlow(FlowSet &fs)
@@ -357,7 +367,8 @@ bool FgEngine::finishSlot(uint64_t sig)
     if (!s)
         return false;
     const int w = s->rgb->params.w, h = s->rgb->params.h;
-    int lw = (w + 3) / 4, lh = (h + 3) / 4;
+    const int dv = lumDivisor();
+    int lw = (w + dv - 1) / dv, lh = (h + dv - 1) / dv;
     for (int k = 0; k < kLevels; k++) {
         if (!ensureTex(&s->lum[k], fmt_r_, lw, lh))
             return false;
@@ -368,7 +379,7 @@ bool FgEngine::finishSlot(uint64_t sig)
         const float src_px[2] = { 1.0f / w, 1.0f / h };
         pl_shader_desc d = texDesc("src", s->rgb);
         pl_shader_var v = vec2Var("src_px", src_px);
-        if (!pass(s->lum[0], "fg-pyr-L0", kLumaHeader, kLumaBody, &d, 1, &v, 1))
+        if (!pass(s->lum[0], "fg-pyr-L0", kLumaHeader, dv == 2 ? kLumaBody2 : kLumaBody, &d, 1, &v, 1))
             return false;
     }
     for (int k = 1; k < kLevels; k++) {

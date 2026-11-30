@@ -219,11 +219,30 @@ CHIAKI_EXPORT void chiaki_video_receiver_av_packet(ChiakiVideoReceiver *video_re
 	}
 }
 
+// FARPLAY: compteurs pour l'overlay et le CSV
+static volatile uint32_t farplay_fec_repaired = 0;
+static volatile uint32_t farplay_fec_failed = 0;
+static volatile uint32_t farplay_keyframes = 0;
+
+CHIAKI_EXPORT void chiaki_video_receiver_farplay_counters(uint32_t *fec_repaired, uint32_t *fec_failed, uint32_t *keyframes)
+{
+	if(fec_repaired)
+		*fec_repaired = farplay_fec_repaired;
+	if(fec_failed)
+		*fec_failed = farplay_fec_failed;
+	if(keyframes)
+		*keyframes = farplay_keyframes;
+}
+
 static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *video_receiver)
 {
 	uint8_t *frame;
 	size_t frame_size;
 	ChiakiFrameProcessorFlushResult flush_result = chiaki_frame_processor_flush(&video_receiver->frame_processor, &frame, &frame_size);
+	if(flush_result == CHIAKI_FRAME_PROCESSOR_FLUSH_RESULT_FEC_SUCCESS) // FARPLAY:
+		farplay_fec_repaired++;
+	else if(flush_result == CHIAKI_FRAME_PROCESSOR_FLUSH_RESULT_FEC_FAILED)
+		farplay_fec_failed++;
 
 	if(flush_result == CHIAKI_FRAME_PROCESSOR_FLUSH_RESULT_FAILED
 		|| flush_result == CHIAKI_FRAME_PROCESSOR_FLUSH_RESULT_FEC_FAILED)
@@ -339,6 +358,8 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 		else
 		{
 			add_ref_frame(video_receiver, video_receiver->frame_index_cur);
+			if(slice.slice_type == CHIAKI_BITSTREAM_SLICE_I) // FARPLAY:
+				farplay_keyframes++;
 			CHIAKI_LOGV(video_receiver->log, "Added reference %c frame %d", slice.slice_type == CHIAKI_BITSTREAM_SLICE_I ? 'I' : 'P', (int)video_receiver->frame_index_cur);
 		}
 	}

@@ -23,7 +23,7 @@ namespace farplay {
 class FgEngine
 {
 public:
-    static constexpr int kLevels = 5;   // L0 = 1/4 de la sortie, puis /2 à chaque niveau
+    static constexpr int kLevels = 5;   // L0 = 1/4 de la sortie (1/2 en qualité), puis /2 à chaque niveau
     static constexpr int kFlowLevel = 1; // niveau du flux final (≈ un vecteur par bloc 8×8 de la sortie)
     static constexpr int kSlots = 3;
 
@@ -115,7 +115,10 @@ private:
     uint64_t lru_clock_ = 0;
 
     int quality_ = 1;
-    int fwdLevel() const { return quality_ == 0 ? 2 : (quality_ == 2 ? 0 : kFlowLevel); }
+    // Qualité : pyramide à 1/2 de la sortie (1080p pour une sortie 4K, comme le flux
+    // de PushFPS) ; la synthèse reste à 1/4 (niveau 1), le guide de FSR prend L0.
+    int lumDivisor() const { return quality_ == 2 ? 2 : 4; }
+    int fwdLevel() const { return quality_ == 0 ? 2 : kFlowLevel; }
     int bwdLevel() const { return quality_ == 0 ? 1 : 0; }
     FlowSet fwd_; // A→B, niveau kFlowLevel (selon la qualité) : synthèse du moteur Farplay
     FlowSet bwd_; // B→A, niveau 0 : vecteurs fournis à FSR

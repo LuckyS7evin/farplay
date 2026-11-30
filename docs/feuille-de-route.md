@@ -20,7 +20,9 @@
 | « Flux Farplay » pour FSR : vecteurs B→A sur grille fine (1/4 de la sortie) au lieu du flux A→B inversé (artefacts sur les cheveux) | Farplay, Lossless Scaling | 🧪 |
 | Retrait de la sonde de luminosité FSR (lecture GPU synchrone) | Farplay | ✅ |
 | Images répétées écartées (taille compressée), le correcteur d'horloge ajoute l'avance nécessaire pendant la baisse | smoovplay, PushFPS | 🧪 |
-| Qualité du flux optique réglable (rapide / équilibrée / qualité) | PushFPS, Lossless Scaling | 🧪 |
+| Qualité du flux optique réglable (rapide / équilibrée / qualité) ; « qualité » : flux à 1/2 de la sortie (1080p), comme PushFPS | PushFPS, Lossless Scaling | 🧪 |
+| Présentation VRR (immédiate, écran FreeSync / G-Sync) en option | PushFPS | 🧪 |
+| Compensation de dérive libplacebo coupée (frame gen bloquée jusqu'au redémarrage) | Farplay | ✅ |
 | Mode faible latence par extrapolation (option) | ConsoleEnhancer | ⏳ |
 | Frame gen « éco » (simple fondu) | Asobi | 💤 |
 | Piste B : RIFE via ncnn | cahier des charges | 💤 |
@@ -34,9 +36,9 @@
 | Réduction des artefacts de compression (NLM) | Farplay | 🧪 |
 | Couleurs nettes (chroma guidée par la luminance) | Farplay | 🧪 |
 | Archive de build simple, README avec captures | Farplay | 🧪 |
-| Navigation complète à la manette vérifiée partout | cahier des charges | ⏳ |
+| Navigation complète à la manette vérifiée partout (audit, Échap/○ partout, capture de touche) | cahier des charges | 🧪 |
 | Post-traitement (F7) : contraste, saturation, vibrance (shader avant la frame gen) | cahier des charges, PushFPS | 🧪 |
-| Post-traitement (F7) : LUT 3D .cube par jeu | cahier des charges | ⏳ |
+| Post-traitement (F7) : LUT 3D .cube (une LUT globale : la PS5 ne transmet pas le nom du jeu) | cahier des charges | 🧪 |
 | Éditeur de masque HUD | cahier des charges | ⏳ |
 | Agrandisseur NIS (NVIDIA Image Scaling, MIT) au choix à côté de FSR 1 ; choix chiaki-ng, FSRCNNX et libplacebo retirés | PushFPS | 🧪 |
 | Fenêtre sans barre de titre Windows : fermer / réduire / agrandir intégrés à l’interface, déplacement et redimensionnement conservés | Farplay | 🧪 |
@@ -44,9 +46,23 @@
 | Stabilisation des bords dans le flux fourni à FSR (type « Edge Aegis » : vecteurs du premier plan dilatés aux contours) — seulement si « Flux Farplay » apporte quelque chose à FSR | PushFPS (GPL-3.0) | 💤 |
 | Petit réseau de super-résolution entraîné sur le flux PS5 (runtime Vulkan, ex. DLSSNR-AMD à évaluer) | cahier des charges | ⏳ |
 | Outil de mesure de latence (appui simulé → écran) | smoovplay | ⏳ |
-| Compteurs FEC / images clés dans l'overlay et le CSV | Nixani | ⏳ |
+| Compteurs FEC / images clés dans l'overlay et le CSV | Nixani | 🧪 |
+| Mode développeur (lignes techniques de l'overlay, diagnostic FSR) | Farplay | 🧪 |
 | Ne pas débruiter les zones déjà plates | ConsoleEnhancer | ⏳ |
-| Suppression des fichiers QML chiaki inutilisés | Farplay | ⏳ (fin de phase) |
+| Suppression des fichiers QML chiaki inutilisés (14 fichiers) | Farplay | 🧪 |
+
+## À faire (liste restante)
+
+- [ ] Outil de mesure de latence (appui simulé → écran)
+- [ ] Éditeur de masque du HUD
+- [ ] Petit réseau de super-résolution entraîné sur le flux PS5
+- [ ] Optimisation automatique à la manière de PushFPS : banc qui teste chaque réglage et choisit le meilleur
+- [ ] Anticrénelage SMAA, seulement si le crénelage reste visible avec NIS
+
+V2, avec un amendement du cahier des charges :
+
+- [ ] Nettoyeur temporel maison
+- [ ] Upscaling temporel FSR 3.1 ou 4.1
 
 ## Plus tard
 

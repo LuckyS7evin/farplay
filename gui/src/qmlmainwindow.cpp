@@ -6139,8 +6139,10 @@ void QmlMainWindow::createSwapchain()
         .surface = surface,
         // Prefer MAILBOX for vsync (lower) latency when supported).
         // FARPLAY: mailbox optionnel (VSync sans file d'attente)
+        // FARPLAY: VRR → présentation immédiate (l'écran VRR se cale sur chaque image)
         .present_mode = settings->GetVSyncEnabled()
-            ? (farplay::Stats::instance().mailbox() ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR)
+            ? (farplay::Stats::instance().mailbox() ? VK_PRESENT_MODE_MAILBOX_KHR
+               : farplay::Stats::instance().vrr() ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR)
             : VK_PRESENT_MODE_IMMEDIATE_KHR,
         .swapchain_depth = swapchain_depth,
     };
@@ -6909,8 +6911,8 @@ void QmlMainWindow::render()
     qparams.drift_compensation = farplay::FrameGen::instance().timedPresentation() ? 0.0f : 1e-3f;
     qparams.vsync_duration = vsync_duration;
     qparams.pts = playback_started
-        ? (double)(ts_pre_update - ts_start) / 1000000.0 + vsync_duration - kPtsStaleMarginS
-            - farplay_fg_delay_s // FARPLAY: retard d'une image source pour la frame gen
+        ? qMax(0.0, (double)(ts_pre_update - ts_start) / 1000000.0 + vsync_duration - kPtsStaleMarginS
+            - farplay_fg_delay_s) // FARPLAY: retard d'une image source pour la frame gen (jamais avant 0)
         : 0.0;
     // FARPLAY: horloge d'affichage calée sur les arrivées réelles (suit la dérive PS5/PC)
     if (playback_started && queue_pts_origin >= 0.0) {
@@ -7065,8 +7067,8 @@ void QmlMainWindow::render()
                 // new one rather than the target worked out before it
                 const uint64_t ts_refresh = chiaki_time_now_monotonic_us();
                 qparams.pts = playback_started && ts_refresh > ts_start
-                    ? (double)(ts_refresh - ts_start) / 1000000.0 + vsync_duration - kPtsStaleMarginS
-                        - farplay_fg_delay_s // FARPLAY:
+                    ? qMax(0.0, (double)(ts_refresh - ts_start) / 1000000.0 + vsync_duration - kPtsStaleMarginS
+                        - farplay_fg_delay_s) // FARPLAY: jamais avant 0
                     : 0.0;
                 if (playback_started && queue_pts_origin >= 0.0) { // FARPLAY:
                     double farplay_pts = 0.0;

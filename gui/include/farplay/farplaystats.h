@@ -50,6 +50,10 @@ class Stats : public QObject
     // 0 = masqué, 1 = compact, 2 = détaillé
     Q_PROPERTY(int overlayLevel READ overlayLevel WRITE setOverlayLevel NOTIFY overlayLevelChanged)
     Q_PROPERTY(bool mailbox READ mailbox WRITE setMailbox NOTIFY mailboxChanged)
+    // Présentation immédiate pour écran VRR (FreeSync / G-Sync) : pas d'attente de vsync
+    Q_PROPERTY(bool vrr READ vrr WRITE setVrr NOTIFY mailboxChanged)
+    // Mode développeur : lignes techniques de l'overlay et diagnostics FSR visibles
+    Q_PROPERTY(bool devMode READ devMode WRITE setDevMode NOTIFY mailboxChanged)
     Q_PROPERTY(bool csvLogging READ csvLogging WRITE setCsvLogging NOTIFY csvLoggingChanged)
     Q_PROPERTY(QString csvPath READ csvPath NOTIFY csvLoggingChanged)
     Q_PROPERTY(QVariantMap snapshot READ snapshot NOTIFY snapshotChanged)
@@ -117,6 +121,10 @@ public:
     Q_INVOKABLE void cycleOverlayLevel() { setOverlayLevel((overlay_level + 1) % 3); }
     bool mailbox() const { return mailbox_enabled.load(std::memory_order_relaxed); }
     void setMailbox(bool enabled);
+    bool vrr() const { return vrr_enabled.load(std::memory_order_relaxed); }
+    bool devMode() const { return dev_mode.load(std::memory_order_relaxed); }
+    void setDevMode(bool enabled);
+    void setVrr(bool enabled);
     bool csvLogging() const { return csv_enabled; }
     void setCsvLogging(bool enabled);
     QString csvPath() const { return csv_file.fileName(); }
@@ -163,6 +171,7 @@ private:
     uint32_t fg_wait_reason[3] = {}; uint32_t fg_mix_frames_sum = 0;
     std::atomic<uint32_t> scene_cuts{0};
     std::atomic<uint32_t> dup_seen{0}, dup_dropped{0};
+    uint32_t fec_base_ok = 0, fec_base_fail = 0, key_base = 0; // compteurs de la lib au début de la session
     uint32_t present_kind[10] = {}; uint32_t qdiag_n = 0, qdiag_kept = 0, qdiag_clamped = 0; double qdiag_depth = 0, qdiag_lead = 0, qdiag_lead_min = 1e9;
     uint32_t fg_vsync_wait = 0, fg_vsync_total = 0; // vsyncs sans image suivante / total (par tick)
     uint64_t prev_fg_distinct = 0;
@@ -187,6 +196,8 @@ private:
     std::atomic<bool> denoise_active{false};
 
     std::atomic<bool> mailbox_enabled{false};
+    std::atomic<bool> vrr_enabled{false};
+    std::atomic<bool> dev_mode{false};
     std::atomic<bool> session_active{false};
     int overlay_level = 1;
     bool csv_enabled = false;

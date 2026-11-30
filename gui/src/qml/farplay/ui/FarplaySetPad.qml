@@ -20,6 +20,7 @@ ColumnLayout {
     function openCapture(value, idx, item) {
         captureValue = value; captureIndex = idx; captureReturn = item
         capture.visible = true
+        capKeys.armed = false
         capKeys.forceActiveFocus()
     }
     function closeCapture() {
@@ -283,8 +284,14 @@ ColumnLayout {
             Item {
                 id: capKeys
                 focus: true
+                // Les flèches ne doivent pas déplacer le focus pendant la capture (touches assignables) ;
+                // le relâchement de la touche qui a ouvert la capture (Entrée) est ignoré.
+                property bool armed: false
                 Keys.onEscapePressed: sec.closeCapture()
+                Keys.onPressed: (event) => { if (event.key !== Qt.Key_Escape) { armed = true; event.accepted = true } }
                 Keys.onReleased: (event) => {
+                    if (!armed) { event.accepted = true; return }
+                    armed = false
                     var name = Chiaki.settings.changeControllerKey(sec.captureValue, event.key)
                     var n = Object.assign({}, sec.keyNames)
                     n[sec.captureIndex] = name
