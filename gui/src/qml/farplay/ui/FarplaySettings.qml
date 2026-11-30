@@ -377,11 +377,34 @@ FocusScope {
                         costs: ({ image: "+", gpu: "+" })
                         FpSettingRow {
                             title: "Méthode"
-                            description: "FSR 1 (AMD) est doux et régulier. NIS (NVIDIA) donne une image plus piquée."
+                            description: "FSR 1 (AMD) est doux et régulier. NIS (NVIDIA) donne une image plus piquée. FSR temporel (AMD 3.1 ou 4 IA) s'appuie sur les images précédentes : plus de détails et moins de bruit, plus de calcul GPU (frame gen ou lissage du pacing requis)."
                             FpSegmented {
-                                model: ["FSR 1", "NIS"]
+                                model: ["FSR 1", "NIS", "FSR temporel"]
                                 currentIndex: FarplayImage.upscaler - 1
                                 onActivated: (i) => FarplayImage.upscaler = i + 1
+                            }
+                        }
+                        FpSettingRow {
+                            divider: true
+                            visible: FarplayImage.upscaler === 3
+                            title: "Version de FSR temporel"
+                            description: "Auto : la plus récente disponible (FSR 4 IA sur RX 9000). La version utilisée s'affiche dans l'overlay (F3)."
+                            FpSegmented {
+                                model: ["Auto", "FSR 4", "FSR 3.1"]
+                                currentIndex: FarplayImage.temporalVersion
+                                onActivated: (i) => FarplayImage.temporalVersion = i
+                            }
+                        }
+                        FpSettingRow {
+                            divider: true
+                            visible: FarplayImage.upscaler !== 3
+                            title: "Nettoyeur temporel"
+                            description: "Mélange chaque image avec la précédente recalée par le flux Farplay : moins de bruit et de scintillement, sans flou de mouvement. Calcul du flux en plus (~2 ms)."
+                            costs: ({ image: "+", gpu: "+" })
+                            FpSegmented {
+                                model: ["Coupé", "Faible", "Moyen", "Fort"]
+                                currentIndex: FarplayImage.temporalClean
+                                onActivated: (i) => FarplayImage.temporalClean = i
                             }
                         }
                         FpSettingRow {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 #include "farplay/farplayframegen.h"
 #include "farplay/farplaystats.h"
+#include "farplay/farplayimage.h"
 
 #include <QQmlEngine>
 #include <QSettings>
@@ -276,6 +277,67 @@ void FrameGen::destroyCutProbes()
     cut_state_ = -1;
 }
 
+// FSR temporel ----------------------------------------------------------------
+
+bool FrameGen::renderTemporalUp(pl_renderer renderer, const pl_frame *src, uint64_t sig, pl_tex out,
+                                const pl_frame *target, const pl_render_params *params)
+{
+    Stats &stats = Stats::instance();
+    if (!lr_ok_ || !fsr_.usable()) {
+        stats.setTemporalUpscale(QStringLiteral("FSR temporel indisponible : ") + fsr_.status(), 0.0);
+        return false;
+    }
+    const int ver = Image::instance().temporalVersion();
+    if (ver != last_up_ver_) {
+        last_up_ver_ = ver;
+        fsr_.upRetry(); // nouvelle version demandée : nouvel essai après un échec
+        up_prev_sig_ = 0;
+    }
+    if (!fsr_.upUsable()) {
+        stats.setTemporalUpscale(fsr_.upStatus(), 0.0);
+        return false;
+    }
+    const int sw = static_cast<int>(std::lround(std::fabs(src->crop.x1 - src->crop.x0)));
+    const int sh = static_cast<int>(std::lround(std::fabs(src->crop.y1 - src->crop.y0)));
+    if (sw < 16 || sh < 16 || sw >= out->params.w)
+        return false; // pas d'agrandissement à faire : chemin habituel
+    // 1) image reçue rendue à sa résolution (réduction d'artefacts, couleurs… sans agrandissement)
+    bool need = false;
+    pl_tex lr = engine_lr_.acquireSlot(sig, sw, sh, &need);
+    if (!lr)
+        return false;
+    if (need) {
+        pl_frame dst = textureFrame(lr, target->color);
+        if (!pl_render_image(renderer, src, &dst, params) || !engine_lr_.finishSlot(sig))
+            return false;
+    }
+    // 2) vecteurs B→A depuis l'image précédente, ramenés à la résolution de rendu
+    pl_tex mv = nullptr;
+    float sx = 1.0f, sy = 1.0f;
+    pl_tex flow = (up_prev_sig_ && up_prev_sig_ != sig) ? engine_lr_.flowFor(up_prev_sig_, sig) : nullptr;
+    if (flow) {
+        struct pl_tex_params p = {};
+        p.w = sw;
+        p.h = sh;
+        p.format = pl_find_named_fmt(engine_lr_.gpu(), "rg16f");
+        p.sampleable = true;
+        p.renderable = true;
+        if (p.format && pl_tex_recreate(engine_lr_.gpu(), &up_mv_, &p) && engine_lr_.copyInto(flow, up_mv_)) {
+            mv = up_mv_;
+            sx = static_cast<float>(sw);
+            sy = static_cast<float>(sh);
+        }
+    }
+    // 3) FSR temporel : historique interne, sortie directement dans le slot 4K
+    const bool pq = target->color.transfer == PL_COLOR_TRC_PQ;
+    const float sharp = Image::instance().sharpness() / 100.0f;
+    const bool ok = fsr_.upscale(lr, mv, sx, sy, out, !mv, pq, sharp, 1000.0f / 30.0f, ver);
+    stats.setTemporalUpscale(fsr_.upStatus(), fsr_.upGpuMs());
+    if (ok)
+        up_prev_sig_ = sig;
+    return ok;
+}
+
 // Thread de rendu → interface (signal mis en file vers le thread GUI).
 void FrameGen::publishFsrStatus()
 {
@@ -434,6 +496,11 @@ void FrameGen::initGpu(pl_gpu gpu, pl_log log, pl_vulkan vk)
     gpu_ok_ = engine_.init(gpu, log);
     if (!gpu_ok_)
         qWarning("Farplay: moteur de frame gen indisponible (formats GPU manquants)");
+    // Flux des images reçues pour FSR temporel : grille à 1/2 (960×540 pour du 1080p).
+    lr_ok_ = engine_lr_.init(gpu, log);
+    engine_lr_.setQuality(2);
+    up_prev_sig_ = clean_prev_sig_ = 0;
+    last_up_ver_ = -1;
     fsr_.init(vk, log);
     fsr_a_ = fsr_b_ = 0;
     fsr_out_ = nullptr;
@@ -449,7 +516,11 @@ void FrameGen::destroyGpu()
     if (fsr_in_ && engine_.gpu())
         pl_tex_destroy(engine_.gpu(), &fsr_in_);
     destroyCutProbes();
+    if (up_mv_ && engine_.gpu())
+        pl_tex_destroy(engine_.gpu(), &up_mv_);
     fsr_.destroy();
+    engine_lr_.destroy();
+    lr_ok_ = false;
     engine_.destroy();
     gpu_ok_ = false;
 }
@@ -536,9 +607,23 @@ bool FrameGen::render(pl_renderer renderer, const struct pl_frame_mix *mix,
         if (!tex[k])
             return false;
         if (need) {
-            pl_frame dst = textureFrame(tex[k], target->color);
-            if (!pl_render_image(renderer, src[k], &dst, params) || !engine_.finishSlot(sig[k]))
-                return false;
+            // FSR temporel (si choisi et disponible), sinon rendu habituel avec
+            // l'agrandisseur spatial (FSR 1 / NIS) puis nettoyeur temporel éventuel.
+            const bool tup = Image::instance().upscaler() == 3
+                && renderTemporalUp(renderer, src[k], sig[k], tex[k], target, params);
+            if (tup) {
+                if (!engine_.finishSlot(sig[k]))
+                    return false;
+            } else {
+                pl_frame dst = textureFrame(tex[k], target->color);
+                if (!pl_render_image(renderer, src[k], &dst, params) || !engine_.finishSlot(sig[k]))
+                    return false;
+                static constexpr float kClean[4] = { 0.0f, 0.35f, 0.5f, 0.65f };
+                const int cl = Image::instance().temporalClean();
+                if (cl > 0 && clean_prev_sig_ && clean_prev_sig_ != sig[k])
+                    engine_.temporalClean(clean_prev_sig_, sig[k], kClean[cl]);
+            }
+            clean_prev_sig_ = sig[k];
             if (interp)
                 issueCutProbe(sig[k]);
         }
@@ -633,7 +718,9 @@ bool FrameGen::render(pl_renderer renderer, const struct pl_frame_mix *mix,
     stats.setFrameGenState(interp ? Stats::FgState::Active : Stats::FgState::Pacing);
     // Moteur FSR : « synthèse » = coût GPU mesuré de FSR, flux seulement s'il lui est fourni.
     stats.onFrameGenOutput(t > 1e-3f, new_image, tm.pyramid_ms,
-                           use_fsr ? (fsrMotion() == 1 ? tm.flow_ms : 0.0) : tm.flow_ms,
+                           // flux (et nettoyeur temporel) seulement s'ils servent
+                           (use_fsr && fsrMotion() != 1 && Image::instance().temporalClean() == 0 ? 0.0 : tm.flow_ms)
+                               + tm.clean_ms,
                            use_fsr ? fsr_.gpuMs() : tm.synth_ms);
     return true;
 }

@@ -600,6 +600,11 @@ void Stats::tick()
     case Upscaler::Nis: up_name = QStringLiteral("NIS"); break;
     case Upscaler::Fsrcnnx: up_name = QStringLiteral("FSRCNNX"); break;
     case Upscaler::Fallback: up_name = QStringLiteral("libplacebo (shader indisponible)"); break;
+    case Upscaler::FsrTemporal: {
+        QMutexLocker l(&up_status_mutex);
+        up_name = QStringLiteral("AMD ") + (up_status.isEmpty() ? QStringLiteral("FSR temporel") : up_status) + QStringLiteral(" · temporel");
+        break;
+    }
     }
     s[QStringLiteral("upscaler")] = up_name;
     s[QStringLiteral("upscaleFactor")] = up_factor;
@@ -607,8 +612,9 @@ void Stats::tick()
     // Budgets du cahier des charges : FSR 1 ≤ 1 ms, réseau léger ≤ 4 ms.
     const double up_budget = up == Upscaler::Fsrcnnx ? kBudgetUpscaleNetMs : kBudgetUpscaleMs;
     s[QStringLiteral("upscaleBudget")] = up_budget;
-    s[QStringLiteral("gpuUpscaleAvg")] = has_up_shader ? gup.avg : 0.0;
-    s[QStringLiteral("gpuUpscaleP99")] = has_up_shader ? gup.p99 : 0.0;
+    const double tup_ms = temporal_up_ms.load(std::memory_order_relaxed);
+    s[QStringLiteral("gpuUpscaleAvg")] = up == Upscaler::FsrTemporal ? tup_ms : (has_up_shader ? gup.avg : 0.0);
+    s[QStringLiteral("gpuUpscaleP99")] = up == Upscaler::FsrTemporal ? tup_ms : (has_up_shader ? gup.p99 : 0.0);
     const bool den_on = denoise_active.load(std::memory_order_relaxed);
     s[QStringLiteral("denoiseOn")] = den_on;
     s[QStringLiteral("gpuDenoiseAvg")] = den_on ? gden.avg : 0.0;

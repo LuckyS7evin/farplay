@@ -31,6 +31,7 @@ public:
         double pyramid_ms = 0.0; // dernière mesure GPU disponible (asynchrone)
         double flow_ms = 0.0;
         double synth_ms = 0.0;
+        double clean_ms = 0.0;
     };
 
     bool init(pl_gpu gpu, pl_log log);
@@ -56,6 +57,11 @@ public:
     // d'inverser le flux A→B de la synthèse : les détails fins (cheveux, grillages)
     // gardent leur propre vecteur.
     pl_tex flowFor(uint64_t sig_a, uint64_t sig_b);
+    // Nettoyeur temporel : l'image `sig_cur` est mélangée avec l'image précédente
+    // `sig_prev` (déjà nettoyée) recalée par le flux B→A, bornée par le voisinage
+    // de l'image courante (pas de traînée sur les occlusions). Remplace le contenu
+    // du slot courant et recalcule sa pyramide. `strength` : part de l'historique.
+    bool temporalClean(uint64_t sig_prev, uint64_t sig_cur, float strength);
     // Copie (avec conversion de format) d'une texture dans une autre, même taille.
     bool copyInto(pl_tex src, pl_tex dst);
 
@@ -125,6 +131,7 @@ private:
 
     pl_tex out_ = nullptr;
     pl_tex dummy_ = nullptr; // 1×1, lié à « tprev » quand il n'y a pas de flux précédent
+    pl_tex clean_tmp_ = nullptr; // sortie du nettoyeur temporel avant recopie dans le slot
     bool host_io_ = false;
 
     // Temps GPU de la dernière exécution de chaque passe (rapportés par

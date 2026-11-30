@@ -24,11 +24,17 @@ namespace farplay {
 class Image : public QObject
 {
     Q_OBJECT
-    // 1 = FSR 1 (défaut), 2 = NIS (NVIDIA Image Scaling). Les anciens choix
+    // 1 = FSR 1 (défaut), 2 = NIS (NVIDIA Image Scaling), 3 = FSR temporel AMD
+    // (3.1 ou 4 IA, avec le flux Farplay comme vecteurs ; nécessite le pipeline
+    // Farplay : frame gen ou lissage actifs). Les anciens choix
     // (réglage chiaki-ng, FSRCNNX, libplacebo seul) sont retirés et migrés vers FSR 1.
     Q_PROPERTY(int upscaler READ upscaler WRITE setUpscaler NOTIFY changed)
     // Netteté en % (0..100), 50 par défaut : RCAS pour FSR 1, affûtage intégré pour NIS
     Q_PROPERTY(int sharpness READ sharpness WRITE setSharpness NOTIFY changed)
+    // FSR temporel : 0 = version la plus récente, 1 = FSR 4, 2 = FSR 3.1
+    Q_PROPERTY(int temporalVersion READ temporalVersion WRITE setTemporalVersion NOTIFY changed)
+    // Nettoyeur temporel maison (avec FSR 1 / NIS) : 0 = coupé (défaut), 1 = faible, 2 = moyen, 3 = fort
+    Q_PROPERTY(int temporalClean READ temporalClean WRITE setTemporalClean NOTIFY changed)
     // Lissage des dégradés : 0 = coupé, 1 = faible (défaut), 2 = moyen
     Q_PROPERTY(int deband READ deband WRITE setDeband NOTIFY changed)
     // Réduction des artefacts de compression (NLM sur la luminance, avant
@@ -55,6 +61,10 @@ public:
 
     int upscaler() const { return upscaler_.load(std::memory_order_relaxed); }
     void setUpscaler(int v);
+    int temporalVersion() const { return temporal_version_.load(std::memory_order_relaxed); }
+    void setTemporalVersion(int v);
+    int temporalClean() const { return temporal_clean_.load(std::memory_order_relaxed); }
+    void setTemporalClean(int v);
     int sharpness() const { return sharpness_.load(std::memory_order_relaxed); }
     void setSharpness(int v);
     int deband() const { return deband_.load(std::memory_order_relaxed); }
@@ -127,6 +137,8 @@ private:
     std::atomic<bool> sdr_to_hdr_{true};
     std::atomic<int> sdr_white_{200};
     std::atomic<int> contrast_{0};
+    std::atomic<int> temporal_version_{0};
+    std::atomic<int> temporal_clean_{0};
     std::atomic<int> saturation_{0};
     std::atomic<int> vibrance_{0};
     const struct pl_hook *nis_ = nullptr;

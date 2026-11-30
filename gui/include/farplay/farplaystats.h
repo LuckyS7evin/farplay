@@ -72,7 +72,7 @@ public:
     static constexpr double kBudgetUpscaleMs = 1.0;
     static constexpr double kBudgetUpscaleNetMs = 4.0;
 
-    enum class Upscaler { None, Builtin, Chiaki, Fsr1, Fsrcnnx, Fallback, Nis };
+    enum class Upscaler { None, Builtin, Chiaki, Fsr1, Fsrcnnx, Fallback, Nis, FsrTemporal };
     enum class FgState { Off, Active, Waiting, Suspended, Afmf, Unavailable, Pacing };
 
     static Stats &instance();
@@ -105,6 +105,13 @@ public:
     // image poussée sur l'instant visé ; kept = image ré-enfilée par chiaki.
     void noteQueueDiag(int depth, double lead_ms, bool kept, bool clamped);
     // Changement de plan détecté : la paire n'est pas interpolée (compteur de session).
+    // FSR temporel : état (version / erreur) et coût GPU mesuré (thread de rendu)
+    void setTemporalUpscale(const QString &status, double gpu_ms)
+    {
+        temporal_up_ms.store(gpu_ms, std::memory_order_relaxed);
+        QMutexLocker l(&up_status_mutex);
+        up_status = status;
+    }
     void noteSceneCut() { scene_cuts.fetch_add(1, std::memory_order_relaxed); }
     // Image quasi vide reçue (répétition probable) ; `dropped` : écartée par la frame gen.
     void noteDuplicate(bool dropped) { dup_seen.fetch_add(1, std::memory_order_relaxed); if (dropped) dup_dropped.fetch_add(1, std::memory_order_relaxed); }
@@ -171,6 +178,9 @@ private:
     uint32_t fg_wait_reason[3] = {}; uint32_t fg_mix_frames_sum = 0;
     std::atomic<uint32_t> scene_cuts{0};
     std::atomic<uint32_t> dup_seen{0}, dup_dropped{0};
+    std::atomic<double> temporal_up_ms{0.0};
+    mutable QMutex up_status_mutex;
+    QString up_status;
     uint32_t fec_base_ok = 0, fec_base_fail = 0, key_base = 0; // compteurs de la lib au début de la session
     uint32_t present_kind[10] = {}; uint32_t qdiag_n = 0, qdiag_kept = 0, qdiag_clamped = 0; double qdiag_depth = 0, qdiag_lead = 0, qdiag_lead_min = 1e9;
     uint32_t fg_vsync_wait = 0, fg_vsync_total = 0; // vsyncs sans image suivante / total (par tick)

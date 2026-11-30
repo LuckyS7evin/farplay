@@ -18,7 +18,12 @@
 #include <libplacebo/vulkan.h>
 
 #include <QString>
+#include <QStringList>
 #include <cstdint>
+#include <functional>
+#include <vector>
+
+struct FfxApiResource;
 
 namespace farplay {
 
@@ -50,12 +55,34 @@ public:
     pl_tex generate(pl_tex cur, bool reset, pl_tex mv, float mv_sx, float mv_sy,
                     bool hdr_pq, float max_nits, float frame_dt_ms, bool debug_view = false);
 
+    // --- Upscaler temporel AMD (FSR 3.1 / FSR 4 IA selon le GPU) ---
+    // Agrandit `color` (résolution de rendu) dans `out` (résolution d'affichage,
+    // stockable), avec l'historique interne de FSR. `mv` : vecteurs B→A à la
+    // résolution de `color` (nul = aucun mouvement), × (mv_sx, mv_sy) = pixels.
+    // `version_pref` : 0 = la plus récente, 1 = FSR 4, 2 = FSR 3.1.
+    bool upscale(pl_tex color, pl_tex mv, float mv_sx, float mv_sy, pl_tex out, bool reset,
+                 bool hdr_pq, float sharpness, float frame_dt_ms, int version_pref);
+    bool upUsable() const { return usable_ && !up_failed_; }
+    // Après un échec, autorise un nouvel essai (ex. autre version choisie).
+    void upRetry() { up_failed_ = false; up_error_.clear(); }
+    QString upStatus() const;
+    double upGpuMs() const { return up_gpu_ms_; }
+    // Versions d'upscaler proposées par le chargeur AMD (noms), dans son ordre.
+    QStringList upscaleVersions();
+
 private:
     bool loadLibrary();
     bool ensureContext(int w, int h, pl_fmt fmt, bool hdr);
     void destroyContext();
     bool ensureAux(int w, int h, int rw, int rh);
     void fail(const QString &why);
+    // Enregistre `record` dans un command buffer (textures cédées par libplacebo),
+    // le soumet sur la file de libplacebo et rend les textures. `kind` : 0 = frame
+    // gen, 1 = upscaler (pour attribuer le temps GPU mesuré). `record` renvoie 0 si OK.
+    bool runOnQueue(pl_tex *texs, int ntex, int kind, const std::function<int(VkCommandBuffer)> &record, int *rc_out);
+    FfxApiResource ffxRes(pl_tex t, bool uav) const;
+    bool ensureUpContext(int rw, int rh, int w, int h, bool hdr, int version_pref);
+    void destroyUpContext();
 
     pl_vulkan vk_ = nullptr;
     pl_gpu gpu_ = nullptr;
@@ -95,6 +122,25 @@ private:
     VkQueryPool qpool_ = VK_NULL_HANDLE; // 2 horodatages par command buffer
     float ts_period_ns_ = 0.0f;
     double gpu_ms_ = 0.0;
+    int cmd_kind_[kCmd] = {};
+
+    // Upscaler temporel
+    struct UpKey {
+        int rw = 0, rh = 0, w = 0, h = 0;
+        bool hdr = false;
+        int pref = 0;
+        bool operator==(const UpKey &o) const
+        { return rw == o.rw && rh == o.rh && w == o.w && h == o.h && hdr == o.hdr && pref == o.pref; }
+    };
+    void *up_ctx_ = nullptr;
+    UpKey up_key_;
+    bool up_failed_ = false;
+    QString up_error_;
+    QString up_provider_;
+    double up_gpu_ms_ = 0.0;
+    pl_tex up_depth_ = nullptr;
+    pl_tex up_zero_mv_ = nullptr;
+    std::vector<uint64_t> up_version_ids_;
     int cmd_next_ = 0;
 };
 

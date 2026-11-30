@@ -180,7 +180,67 @@ const char *kSynthBody = R"(
     color = vec4(res.rgb, 1.0);
 )";
 
+// Nettoyeur temporel : historique (image précédente nettoyée) recalé par le flux
+// B→A, borné par le min/max du voisinage 3×3 de l'image courante (pas 2 px) ;
+// là où il a fallu le borner fortement (occlusion, mauvais vecteur), on lui fait
+// moins confiance. Mélange récursif : le bruit et le scintillement baissent.
+const char *kCleanBody = R"(
+    vec2 uv = fp_pos;
+    vec4 c = texture(tb, uv);
+    vec2 v = texture(flow, uv).xy;
+    // Deux historiques candidats : recalé par le flux, ou immobile (HUD, textes
+    // fixes sur un décor qui bouge) ; on garde le plus proche de l'image courante.
+    vec3 hm = texture(ta, uv + v).rgb;
+    vec3 hs = texture(ta, uv).rgb;
+    vec3 dm = abs(hm - c.rgb), ds = abs(hs - c.rgb);
+    vec3 h = (ds.r + ds.g + ds.b) < (dm.r + dm.g + dm.b) ? hs : hm;
+    vec3 mn = c.rgb, mx = c.rgb;
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            vec3 s = texture(tb, uv + vec2(float(i), float(j)) * 2.0 * px).rgb;
+            mn = min(mn, s);
+            mx = max(mx, s);
+        }
+    }
+    vec3 hc = clamp(h, mn, mx);
+    vec3 d = abs(hc - h);
+    float clip = max(d.r, max(d.g, d.b));
+    float w = strength * (1.0 - smoothstep(0.01, 0.06, clip));
+    color = vec4(mix(c.rgb, hc, w), 1.0);
+)";
+
 } // namespace
+
+bool FgEngine::temporalClean(uint64_t sig_prev, uint64_t sig_cur, float strength)
+{
+    Slot *a = find(sig_prev);
+    Slot *b = find(sig_cur);
+    if (!a || !b || !a->valid || !b->valid || a == b)
+        return false;
+    if (a->rgb->params.w != b->rgb->params.w || a->rgb->params.h != b->rgb->params.h)
+        return false;
+    pl_tex flow = flowFor(sig_prev, sig_cur);
+    if (!flow)
+        return false;
+    const int w = b->rgb->params.w, h = b->rgb->params.h;
+    if (!ensureTex(&clean_tmp_, fmt_rgba_, w, h))
+        return false;
+    const float px[2] = { 1.0f / w, 1.0f / h };
+    const float st = std::clamp(strength, 0.0f, 0.9f);
+    pl_shader_desc descs[3] = { texDesc("ta", a->rgb), texDesc("tb", b->rgb), texDesc("flow", flow) };
+    pl_shader_var vars[2] = { vec2Var("px", px), floatVar("strength", &st) };
+    if (!pass(clean_tmp_, "fg-clean", "", kCleanBody, descs, 3, vars, 2))
+        return false;
+    // Le slot reçoit l'image nettoyée ; sa pyramide est refaite (le flux déjà
+    // calculé pour cette paire reste valable : il a été mesuré avant le nettoyage).
+    const uint64_t fa = bwd_.a, fb = bwd_.b;
+    const bool fv = bwd_.valid;
+    if (!copyInto(clean_tmp_, b->rgb) || !finishSlot(sig_cur))
+        return false;
+    if (fv && fa == sig_prev && fb == sig_cur)
+        bwd_.valid = true;
+    return true;
+}
 
 bool FgEngine::init(pl_gpu gpu, pl_log log)
 {
@@ -216,6 +276,7 @@ void FgEngine::destroy()
         destroyFlow(bwd_);
         pl_tex_destroy(gpu_, &out_);
         pl_tex_destroy(gpu_, &dummy_);
+        pl_tex_destroy(gpu_, &clean_tmp_);
     }
     if (dp_)
         pl_dispatch_destroy(&dp_);
@@ -282,6 +343,8 @@ FgEngine::Timings FgEngine::timings()
             t.pyramid_ms += ms;
         else if (std::strncmp(pass_times_[i].name, "fg-flow", 7) == 0)
             t.flow_ms += ms;
+        else if (std::strncmp(pass_times_[i].name, "fg-clean", 8) == 0)
+            t.clean_ms += ms;
         else if (std::strncmp(pass_times_[i].name, "fg-synth", 8) == 0)
             t.synth_ms += ms;
     }

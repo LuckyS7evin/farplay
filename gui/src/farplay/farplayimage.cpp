@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 #include "farplay/farplayimage.h"
 #include "farplay/farplaystats.h"
+#include "farplay/farplayframegen.h"
 
 #include <libplacebo/renderer.h>
 #include <libplacebo/shaders/custom.h>
@@ -89,7 +90,9 @@ Image::Image(QObject *parent)
         st.setValue(QStringLiteral("image/upscaler"), 1);
         st.setValue(QStringLiteral("image/upscaler_v2"), true);
     }
-    upscaler_.store(std::clamp(st.value(QStringLiteral("image/upscaler"), 1).toInt(), 1, 2));
+    upscaler_.store(std::clamp(st.value(QStringLiteral("image/upscaler"), 1).toInt(), 1, 3));
+    temporal_version_.store(std::clamp(st.value(QStringLiteral("image/temporal_version"), 0).toInt(), 0, 2));
+    temporal_clean_.store(std::clamp(st.value(QStringLiteral("image/temporal_clean"), 0).toInt(), 0, 3));
     sharpness_.store(std::clamp(st.value(QStringLiteral("image/sharpness"), 50).toInt(), 0, 100));
     deband_.store(std::clamp(st.value(QStringLiteral("image/deband"), 1).toInt(), 0, 2));
     // Défaut « Faible » (avant : « Moyen », qui gommait le décor lointain) ; migration unique.
@@ -160,12 +163,16 @@ void Image::save()
     st.setValue(QStringLiteral("image/sdr_to_hdr"), sdrToHdr());
     st.setValue(QStringLiteral("image/sdr_white_nits"), sdrWhiteNits());
     st.setValue(QStringLiteral("image/contrast"), contrast());
+    st.setValue(QStringLiteral("image/temporal_version"), temporalVersion());
+    st.setValue(QStringLiteral("image/temporal_clean"), temporalClean());
     st.setValue(QStringLiteral("image/saturation"), saturation());
     st.setValue(QStringLiteral("image/vibrance"), vibrance());
     emit changed();
 }
 
-void Image::setUpscaler(int v) { v = std::clamp(v, 1, 2); if (v != upscaler()) { upscaler_.store(v); save(); } }
+void Image::setTemporalVersion(int v) { v = std::clamp(v, 0, 2); if (v != temporalVersion()) { temporal_version_.store(v); save(); } }
+void Image::setTemporalClean(int v) { v = std::clamp(v, 0, 3); if (v != temporalClean()) { temporal_clean_.store(v); save(); } }
+void Image::setUpscaler(int v) { v = std::clamp(v, 1, 3); if (v != upscaler()) { upscaler_.store(v); save(); } }
 void Image::setSharpness(int v) { v = std::clamp(v, 0, 100); if (v != sharpness()) { sharpness_.store(v); save(); } }
 void Image::setDeband(int v) { v = std::clamp(v, 0, 2); if (v != deband()) { deband_.store(v); save(); } }
 void Image::setDenoise(int v) { v = std::clamp(v, 0, 3); if (v != denoise()) { denoise_.store(v); save(); } }
@@ -258,6 +265,10 @@ const struct pl_hook *Image::selectHook(bool source_pq, float upscale_factor,
     } else if (mode == 2) {
         hook = nis_;
         used = Stats::Upscaler::Nis;
+    } else if (mode == 3 && FrameGen::instance().timedPresentation()) {
+        // Agrandissement fait par FSR temporel dans la frame gen (pas de hook)
+        hook = nullptr;
+        used = Stats::Upscaler::FsrTemporal;
     } else {
         hook = source_pq ? fsr_pq_ : fsr_sdr_;
         used = Stats::Upscaler::Fsr1;

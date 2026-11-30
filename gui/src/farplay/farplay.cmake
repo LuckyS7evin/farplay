@@ -19,7 +19,8 @@ target_sources(chiaki PRIVATE
 # En-têtes (MIT) du FidelityFX SDK 2.4 d'AMD : frame gen FSR chargée à l'exécution.
 target_include_directories(chiaki PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/../third-party/fidelityfx-sdk/Kits/FidelityFX/api/include
-	${CMAKE_CURRENT_SOURCE_DIR}/../third-party/fidelityfx-sdk/Kits/FidelityFX/framegeneration/include)
+	${CMAKE_CURRENT_SOURCE_DIR}/../third-party/fidelityfx-sdk/Kits/FidelityFX/framegeneration/include
+	${CMAKE_CURRENT_SOURCE_DIR}/../third-party/fidelityfx-sdk/Kits/FidelityFX/upscalers/include)
 
 if(NOT FARPLAY_GIT_HASH)
 	find_package(Git QUIET)

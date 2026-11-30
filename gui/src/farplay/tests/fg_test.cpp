@@ -252,6 +252,36 @@ int main(int argc, char **argv)
         }
     }
 
+    // Nettoyeur temporel : deux images bruitées (bruit indépendant), B décalée de
+    // (dx, dy). B nettoyée doit se rapprocher de B propre (bruit moyenné avec A
+    // recalée), sans dégrader le HUD fixe.
+    int rc_clean = 0;
+    {
+        std::vector<float> na = fa, nb = fb;
+        uint32_t st = 12345u;
+        auto rnd = [&]() { st = st * 1664525u + 1013904223u; return ((st >> 8) & 0xffff) / 65535.0f - 0.5f; };
+        for (size_t i = 0; i < na.size(); i++) {
+            if (i % 4 == 3) continue;
+            na[i] += 0.06f * rnd();
+            nb[i] += 0.06f * rnd();
+        }
+        bool nd = false;
+        pl_tex sa = eng.acquireSlot(11, W, H, &nd);
+        pl_tex sb = (sa && upload(vk->gpu, sa, na) && eng.finishSlot(11)) ? eng.acquireSlot(12, W, H, &nd) : nullptr;
+        std::vector<float> cleaned;
+        if (!sb || !upload(vk->gpu, sb, nb) || !eng.finishSlot(12) || !eng.temporalClean(11, 12, 0.5f)
+            || !download(vk->gpu, eng.slotTexture(12), cleaned)) {
+            std::printf("ÉCHEC : nettoyeur temporel indisponible\n");
+            rc_clean = 1;
+        } else {
+            const double p0 = psnr(nb, fb), p1 = psnr(cleaned, fb);
+            const double h0 = psnr(nb, fb, true), h1 = psnr(cleaned, fb, true);
+            std::printf("nettoyeur temporel : décor bruité %.2f dB -> nettoyé %.2f dB | HUD %.2f -> %.2f dB\n", p0, p1, h0, h1);
+            if (p1 < p0 + 1.0) { std::printf("ÉCHEC : gain du nettoyeur %.2f dB < 1 dB\n", p1 - p0); rc_clean = 1; }
+            if (h1 < h0 - 0.5) { std::printf("ÉCHEC : HUD dégradé par le nettoyeur\n"); rc_clean = 1; }
+        }
+    }
+
     std::vector<float> blend(fa.size());
     for (size_t i = 0; i < fa.size(); i++)
         blend[i] = 0.5f * (fa[i] + fb[i]);
@@ -266,7 +296,7 @@ int main(int argc, char **argv)
     // fondu sur le décor et laisser le HUD intact.
     const double gain = psnr(out, fmid) - psnr(blend, fmid);
     const double hud = psnr(out, fmid, true);
-    int rc = rc_mv;
+    int rc = rc_mv | rc_clean;
     if (gain < 5.0) { std::printf("ÉCHEC : gain %.2f dB < 5 dB\n", gain); rc = 1; }
     if (hud < 40.0) { std::printf("ÉCHEC : HUD %.2f dB < 40 dB\n", hud); rc = 1; }
 

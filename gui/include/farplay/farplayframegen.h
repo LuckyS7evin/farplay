@@ -202,6 +202,17 @@ private:
     bool amd_ = false;
 
     FgEngine engine_;
+    // FSR temporel : images reçues rendues à leur résolution (sans agrandissement)
+    // et flux B→A entre images successives, vecteurs remis à la résolution de rendu.
+    FgEngine engine_lr_;
+    bool lr_ok_ = false;
+    pl_tex up_mv_ = nullptr;
+    uint64_t up_prev_sig_ = 0;
+    int last_up_ver_ = -1;
+    bool renderTemporalUp(pl_renderer renderer, const pl_frame *src, uint64_t sig, pl_tex out,
+                          const pl_frame *target, const pl_render_params *params);
+    // Nettoyeur temporel : dernière image reçue nettoyée (historique)
+    uint64_t clean_prev_sig_ = 0;
     bool gpu_ok_ = false;
     // Dernière image présentée (évite de resynthétiser une image répétée)
     uint64_t last_sig_a_ = 0, last_sig_b_ = 0;
