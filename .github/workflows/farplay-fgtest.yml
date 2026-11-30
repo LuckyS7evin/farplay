@@ -36,8 +36,9 @@ jobs:
         working-directory: gui/src/farplay/tests
         run: |
           g++ -std=c++17 -O2 deartifact_test.cpp $(pkg-config --cflags --libs libplacebo) -o deartifact_test
-          ./deartifact_test ../../../res/farplay/shaders/Deartifact.glsl 0.015
-          ./deartifact_test ../../../res/farplay/shaders/Deartifact.glsl 0.04
+          ./deartifact_test ../../../res/farplay/shaders/Deartifact.glsl 0.012
+          ./deartifact_test ../../../res/farplay/shaders/Deartifact.glsl 0.02
+          ./deartifact_test ../../../res/farplay/shaders/Deartifact.glsl 0.03
       - name: Chroma guidée par la luminance
         working-directory: gui/src/farplay/tests
         run: |

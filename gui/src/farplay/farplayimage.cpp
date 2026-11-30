@@ -92,7 +92,13 @@ Image::Image(QObject *parent)
     upscaler_.store(std::clamp(st.value(QStringLiteral("image/upscaler"), 1).toInt(), 1, 2));
     sharpness_.store(std::clamp(st.value(QStringLiteral("image/sharpness"), 50).toInt(), 0, 100));
     deband_.store(std::clamp(st.value(QStringLiteral("image/deband"), 1).toInt(), 0, 2));
-    denoise_.store(std::clamp(st.value(QStringLiteral("image/denoise"), 2).toInt(), 0, 3));
+    // Défaut « Faible » (avant : « Moyen », qui gommait le décor lointain) ; migration unique.
+    if (!st.value(QStringLiteral("image/denoise_v2"), false).toBool()) {
+        if (st.value(QStringLiteral("image/denoise"), 2).toInt() == 2)
+            st.setValue(QStringLiteral("image/denoise"), 1);
+        st.setValue(QStringLiteral("image/denoise_v2"), true);
+    }
+    denoise_.store(std::clamp(st.value(QStringLiteral("image/denoise"), 1).toInt(), 0, 3));
     cfl_.store(st.value(QStringLiteral("image/chroma_from_luma"), true).toBool());
     sdr_to_hdr_.store(st.value(QStringLiteral("image/sdr_to_hdr"), true).toBool());
     sdr_white_.store(std::clamp(st.value(QStringLiteral("image/sdr_white_nits"), 200).toInt(), 80, 400));
@@ -183,7 +189,7 @@ void Image::resetRecommended()
     upscaler_.store(1);
     sharpness_.store(50);
     deband_.store(1);
-    denoise_.store(2);
+    denoise_.store(1);
     cfl_.store(true);
     sdr_to_hdr_.store(true);
     sdr_white_.store(200);

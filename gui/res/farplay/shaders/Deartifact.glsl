@@ -6,6 +6,11 @@
 // fenêtre de recherche 5x5, patchs 3x3, tuile en mémoire partagée.
 // Les poids comparent des patchs entiers, donc les contours nets et les
 // textures répétées sont conservés alors que le bruit isolé est moyenné.
+//
+// Protection des détails : ce que le filtre retire à un pixel (résidu) est
+// comparé à la force h. Un résidu de l'ordre du bruit est retiré ; un résidu
+// nettement plus grand est un vrai détail (décor lointain, feuillage, textes
+// fins) et il est rendu à l'image.
 
 //!PARAM farplay_denoise_h
 //!DESC Farplay : force du filtre (écart de patch toléré, en valeur de code)
@@ -13,6 +18,13 @@
 //!MINIMUM 0.0
 //!MAXIMUM 0.2
 0.02
+
+//!PARAM farplay_denoise_keep
+//!DESC Farplay : protection des détails fins (0 = coupée, 1 = pleine)
+//!TYPE DYNAMIC float
+//!MINIMUM 0.0
+//!MAXIMUM 1.0
+1.0
 
 //!PARAM farplay_denoise_mix
 //!DESC Farplay : part de l'image filtrée (1 = filtrée seule)
@@ -73,7 +85,11 @@ void hook()
     wmax = max(wmax, 1e-4);
     sum += wmax * center;
     wsum += wmax;
-    float v = mix(center, sum / wsum, farplay_denoise_mix);
+    float f = sum / wsum;
+    float r = center - f;
+    float h = max(farplay_denoise_h, 1e-4);
+    f += r * farplay_denoise_keep * smoothstep(0.75 * h, 2.0 * h, abs(r));
+    float v = mix(center, f, farplay_denoise_mix);
 
     ivec2 out_pos = ivec2(gl_GlobalInvocationID.xy);
     if (all(lessThan(out_pos, ivec2(HOOKED_size))))

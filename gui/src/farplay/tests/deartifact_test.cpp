@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 // Farplay : test du shader de réduction d'artefacts (lavapipe). Image
-// synthétique + bruit + décalages de blocs 8x8 ; échec si le gain < 1,5 dB.
+// synthétique + bruit + décalages de blocs 8x8 + zone de détails fins peu
+// contrastés (décor lointain) ; échec si le gain < 0,75 dB ou si le détail fin est effacé.
 // Usage : deartifact_test <Deartifact.glsl> [force]
 #include <libplacebo/vulkan.h>
 #include <libplacebo/renderer.h>
@@ -26,6 +27,7 @@ int main(int argc,char**argv){
  std::vector<float> boff((W/8+1)*(H/8+1));for(auto&v:boff)v=g(rng)*0.5f;
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){float v=0.15f+0.5f*vnoise(x/40.f,y/40.f)+0.15f*vnoise(x/6.f,y/6.f);
   if(x>W/2&&x<W/2+120&&y>100&&y<220)v=0.9f; // bloc HUD net
+  if(x>40&&x<200&&y>240&&y<340)v=0.45f+0.07f*sinf(x*2.1f)*sinf(y*1.7f)+0.05f*(hsh(x/2,y/2)-0.5f); // décor lointain : détails fins peu contrastés
   clean[y*W+x]=v;noisy[y*W+x]=v+g(rng)+boff[(y/8)*(W/8+1)+x/8];}
  pl_fmt fr=pl_find_named_fmt(gpu,"r32f"),frg=pl_find_named_fmt(gpu,"rg16"),fo=pl_find_named_fmt(gpu,"rgba32f");
  auto mk=[&](pl_fmt fm,int w,int h,const void*data,bool rd){pl_tex_params tp={};tp.w=w;tp.h=h;tp.format=fm;tp.sampleable=true;tp.renderable=rd;tp.host_writable=true;tp.host_readable=true;tp.blit_dst=rd;tp.storable=rd&&(fm->caps&PL_FMT_CAP_STORABLE);
@@ -47,5 +49,9 @@ int main(int argc,char**argv){
  std::vector<float> rc,rn,rd;run(clean,false,rc);run(noisy,false,rn);run(noisy,true,rd);
  auto psnr=[&](std::vector<float>&a,int x0,int x1,int y0,int y1){double s=0;int c=0;for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){double d=a[y*W+x]-rc[y*W+x];s+=d*d;c++;}return 10*log10(1.0/(s/c));};
  double g0=psnr(rn,4,W-4,4,H-4),g1=psnr(rd,4,W-4,4,H-4),e0=psnr(rn,W/2-4,W/2+4,100,220),e1=psnr(rd,W/2-4,W/2+4,100,220);
- printf("h=%.3f  global: bruité %.2f dB -> filtré %.2f dB | bord HUD: %.2f -> %.2f dB\n",hval,g0,g1,e0,e1);
- return (g1-g0<1.5||e1<e0)?1:0;}
+ // Détails fins : énergie du détail conservée (écart-type du détail filtré / référence)
+ auto detail=[&](std::vector<float>&a){double s=0,sr=0;int c=0;for(int y=242;y<338;y++)for(int x=42;x<198;x++){double m=0,mr=0;for(int k=-1;k<=1;k++){m+=a[y*W+x+k]+a[(y+k)*W+x];mr+=rc[y*W+x+k]+rc[(y+k)*W+x];}m/=6;mr/=6;s+=(a[y*W+x]-m)*(rc[y*W+x]-mr);sr+=(rc[y*W+x]-mr)*(rc[y*W+x]-mr);c++;}return s/sr;};
+ double d0=psnr(rn,42,198,242,338),d1=psnr(rd,42,198,242,338),k1=detail(rd);
+ printf("h=%.3f  global: bruité %.2f dB -> filtré %.2f dB | bord HUD: %.2f -> %.2f dB | détails fins: %.2f -> %.2f dB, détail conservé %.0f %%\n",hval,g0,g1,e0,e1,d0,d1,100*k1);
+ // Gain sur le bruit, bord net intact, et aux forces usuelles (≤ 0,02) détail fin gardé à 85 % au moins
+ return (g1-g0<0.75||e1<e0||(hval<=0.0201f&&k1<0.85))?1:0;}

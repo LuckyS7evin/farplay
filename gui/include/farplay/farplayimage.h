@@ -32,7 +32,7 @@ class Image : public QObject
     // Lissage des dégradés : 0 = coupé, 1 = faible (défaut), 2 = moyen
     Q_PROPERTY(int deband READ deband WRITE setDeband NOTIFY changed)
     // Réduction des artefacts de compression (NLM sur la luminance, avant
-    // l'agrandissement) : 0 = coupée, 1 = faible, 2 = moyenne (défaut), 3 = forte
+    // l'agrandissement) : 0 = coupée, 1 = faible (défaut), 2 = moyenne, 3 = forte
     Q_PROPERTY(int denoise READ denoise WRITE setDenoise NOTIFY changed)
     // Couleur 4:2:0 reconstruite à pleine résolution guidée par la luminance
     Q_PROPERTY(bool chromaFromLuma READ chromaFromLuma WRITE setChromaFromLuma NOTIFY changed)
@@ -120,7 +120,7 @@ private:
     std::atomic<int> upscaler_{1};
     std::atomic<int> sharpness_{50};
     std::atomic<int> deband_{1};
-    std::atomic<int> denoise_{2};
+    std::atomic<int> denoise_{1};
     const struct pl_hook *deartifact_ = nullptr;
     const struct pl_hook *cfl_hook_ = nullptr;
     std::atomic<bool> cfl_{true};
