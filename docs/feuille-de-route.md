@@ -1,6 +1,6 @@
 # Farplay — feuille de route
 
-État au 27/11/2026. ✅ fait · 🧪 fait, à tester · ⏳ prévu · 💤 seulement si besoin.
+État au 01/12/2026. ✅ fait · 🧪 fait, à tester · ⏳ prévu · 💤 seulement si besoin.
 
 ## Phase 3 — Frame generation (en validation)
 
@@ -14,7 +14,7 @@
 | Frame gen AMD FSR 4.0.2 IA (Vulkan, SDK 2.4), choix du moteur, repli auto | AMD / PushFPS | ✅ (≈58 fps distincts, image jugée satisfaisante) |
 | Coût GPU de FSR dans l'overlay (horodatage Vulkan) | Farplay | 🧪 |
 | Pas d'interpolation après une perte de paquets | smoovplay | 🧪 |
-| Validation : 60 fps stables, latence ajoutée ≤ 33 ms, HUD lisible | cahier des charges | ⏳ |
+| Validation : 60 fps stables, latence ajoutée ≤ 33 ms, HUD lisible | cahier des charges | ✅ (≈60 fps distincts ; réception → affichage mesuré 27 ms, p95 31 ms) |
 | Pas d'interpolation sur un changement de plan (luminance 32×18 relue sans attente) | smoovplay, ConsoleEnhancer | 🧪 |
 | Candidat de mouvement global (panoramiques) | ConsoleEnhancer | ⏳ |
 | « Flux Farplay » pour FSR : vecteurs B→A sur grille fine (1/4 de la sortie) au lieu du flux A→B inversé (artefacts sur les cheveux) | Farplay, Lossless Scaling | 🧪 |
@@ -45,7 +45,7 @@
 | Anticrénelage optionnel avant agrandissement (SMAA, licence MIT) — reporté : le jeu applique déjà son TAA, un SMAA sur un flux compressé surtout adoucit ; à reconsidérer si le crénelage reste visible avec NIS | PushFPS | 💤 |
 | Stabilisation des bords dans le flux fourni à FSR (type « Edge Aegis » : vecteurs du premier plan dilatés aux contours) — seulement si « Flux Farplay » apporte quelque chose à FSR | PushFPS (GPL-3.0) | 💤 |
 | Petit réseau de super-résolution entraîné sur le flux PS5 (runtime Vulkan, ex. DLSSNR-AMD à évaluer) | cahier des charges | ⏳ |
-| Outil de mesure de latence (appui simulé → écran) | smoovplay | ⏳ |
+| Outil de mesure de latence (appui simulé → écran) | smoovplay | 🧪 |
 | Compteurs FEC / images clés dans l'overlay et le CSV | Nixani | 🧪 |
 | Mode développeur (lignes techniques de l'overlay, diagnostic FSR) | Farplay | 🧪 |
 | Ne pas débruiter les zones déjà plates | ConsoleEnhancer | ⏳ |
@@ -62,6 +62,7 @@
 - [ ] Éditeur de masque du HUD
 - [ ] Petit réseau de super-résolution entraîné sur le flux PS5
 - [~] Optimisation automatique (🧪 5 configurations mesurées ~10 s, objectif image ou latence)
+- [~] Menu rapide revu et pipeline GPU en jeu (F6) (🧪)
 - [ ] Anticrénelage SMAA, seulement si le crénelage reste visible avec NIS
 
 V2, avec un amendement du cahier des charges :
