@@ -756,7 +756,7 @@ FocusScope {
                         FpSettingRow {
                             divider: true
                             title: "Overlay de stats"
-                            description: "F3 en jeu."
+                            description: "F3 en jeu · F6 : pipeline GPU."
                             FpSegmented {
                                 model: ["Masqué", "Compact", "Détaillé"]
                                 currentIndex: Farplay.overlayLevel
@@ -1117,7 +1117,7 @@ FocusScope {
                 Repeater {
                     model: [
                         { v: page.live && page.snap.gpuTotal !== undefined ? Math.round(page.snap.gpuTotal / page.budgetMs * 100) + " %" : "—", l: "GPU" },
-                        { v: page.live && page.snap.fgDelayMs !== undefined ? "+" + Number(page.snap.fgDelayMs).toFixed(0) : "—", l: "ms latence" }
+                        { v: page.live && page.snap.latencyMeasured > 0 ? Number(page.snap.latencyMeasured).toFixed(0) : "—", l: "ms latence (mesurée)" }
                     ]
                     delegate: Rectangle {
                         required property var modelData

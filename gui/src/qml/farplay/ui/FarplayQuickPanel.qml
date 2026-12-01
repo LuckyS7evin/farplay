@@ -21,7 +21,7 @@ FpGlass {
     readonly property int modeNormal: 0
     readonly property int modeStretch: 1
     readonly property int modeZoom: 2
-    readonly property var navItems: [fgSwitch, multSeg, engineSeg, fsrMotionSeg, upSeg, sharpSlider, denoiseSeg, debandSeg, overlaySeg, pacingSwitch, volSlider, micSwitch, modeSeg, zoomSlider]
+    readonly property var navItems: [fgSwitch, multSeg, engineSeg, fsrMotionSeg, upSeg, sharpSlider, denoiseSeg, debandSeg, overlaySeg, pacingSwitch, cleanSeg, flowSeg, syncSeg, vibSlider]
 
     width: 1040   // integrator may override (e.g. Math.min(1040, window.width - 48))
     implicitHeight: Math.min(col.implicitHeight, maxHeight > 0 ? maxHeight - 56 : col.implicitHeight) + 56
@@ -276,69 +276,68 @@ FpGlass {
             FpSettingRow {
                 boxed: true
                 Layout.preferredHeight: 84
-                title: "Volume"
-                description: "Son de la partie"
+                title: "Nettoyeur temporel"
+                description: FarplayImage.upscaler === 3 ? "Inclus dans FSR temporel" : "Bruit et scintillement"
+                FpSegmented {
+                    id: cleanSeg
+                    enabled: FarplayImage.upscaler !== 3
+                    model: ["Off", "Faible", "Moyen", "Fort"]
+                    minSegWidth: 44
+                    currentIndex: FarplayImage.temporalClean
+                    onActivated: (i) => FarplayImage.temporalClean = i
+                    Keys.onUpPressed: panel.nav(cleanSeg, -1)
+                    Keys.onDownPressed: panel.nav(cleanSeg, 1)
+                    KeyNavigation.right: panel.cols === 2 ? flowSeg : null
+                }
+            }
+            FpSettingRow {
+                boxed: true
+                Layout.preferredHeight: 84
+                title: "Qualité du flux"
+                description: "Flux optique Farplay"
+                FpSegmented {
+                    id: flowSeg
+                    model: ["Rapide", "Équil.", "Qualité", "Auto"]
+                    minSegWidth: 44
+                    currentIndex: FarplayFrameGen.flowQuality
+                    onActivated: (i) => FarplayFrameGen.flowQuality = i
+                    Keys.onUpPressed: panel.nav(flowSeg, -1)
+                    Keys.onDownPressed: panel.nav(flowSeg, 1)
+                    KeyNavigation.left: panel.cols === 2 ? cleanSeg : null
+                }
+            }
+            FpSettingRow {
+                boxed: true
+                Layout.preferredHeight: 84
+                title: "Synchronisation"
+                description: "VSync recommandé"
+                FpSegmented {
+                    id: syncSeg
+                    model: ["VSync", "Mailbox", "VRR"]
+                    minSegWidth: 50
+                    currentIndex: Farplay.mailbox ? 1 : (Farplay.vrr ? 2 : 0)
+                    onActivated: (i) => { if (i === 2) Farplay.vrr = true; else { Farplay.vrr = false; Farplay.mailbox = (i === 1) } }
+                    Keys.onUpPressed: panel.nav(syncSeg, -1)
+                    Keys.onDownPressed: panel.nav(syncSeg, 1)
+                    KeyNavigation.right: panel.cols === 2 ? vibSlider : null
+                }
+            }
+            FpSettingRow {
+                boxed: true
+                Layout.preferredHeight: 84
+                title: "Vibrance"
+                description: "Ravive les couleurs ternes"
                 FpSlider {
-                    id: volSlider
+                    id: vibSlider
                     width: 190
                     valueWidth: 52
-                    from: 0; to: 100; stepSize: 2
+                    from: 0; to: 100; stepSize: 5
                     unit: "%"
-                    value: Math.round(Chiaki.settings.audioVolume / 1.28)
-                    onMoved: (v) => Chiaki.settings.audioVolume = Math.round(v * 1.28)
-                    Keys.onUpPressed: panel.nav(volSlider, -1)
-                    Keys.onDownPressed: panel.nav(volSlider, 1)
-                    KeyNavigation.right: panel.cols === 2 ? micSwitch : null
-                }
-            }
-            FpSettingRow {
-                boxed: true
-                Layout.preferredHeight: 84
-                title: "Micro"
-                description: micSwitch.checked ? "Actif" : "Coupé"
-                FpSwitch {
-                    id: micSwitch
-                    enabled: !!Chiaki.session && Chiaki.session.connected
-                    checked: !!Chiaki.session && !Chiaki.session.muted
-                    onToggled: (c) => { if (Chiaki.session) Chiaki.session.muted = !c }
-                    Keys.onUpPressed: panel.nav(micSwitch, -1)
-                    Keys.onDownPressed: panel.nav(micSwitch, 1)
-                    KeyNavigation.left: panel.cols === 2 ? volSlider : null
-                }
-            }
-            FpSettingRow {
-                boxed: true
-                Layout.preferredHeight: 84
-                title: "Mode vidéo"
-                description: "Cadrage de l'image"
-                FpSegmented {
-                    id: modeSeg
-                    model: ["Normal", "Zoom", "Étirer"]
-                    minSegWidth: 58
-                    currentIndex: Chiaki.window.videoMode === panel.modeZoom ? 1 : Chiaki.window.videoMode === panel.modeStretch ? 2 : 0
-                    onActivated: (i) => Chiaki.window.videoMode = (i === 1 ? panel.modeZoom : i === 2 ? panel.modeStretch : panel.modeNormal)
-                    Keys.onUpPressed: panel.nav(modeSeg, -1)
-                    Keys.onDownPressed: panel.nav(modeSeg, 1)
-                    KeyNavigation.right: zoomSlider.visible ? zoomSlider : null
-                }
-            }
-            FpSettingRow {
-                boxed: true
-                Layout.preferredHeight: 84
-                visible: Chiaki.window.videoMode === panel.modeZoom
-                title: "Facteur de zoom"
-                description: zoomSlider.value <= -1 ? "Sans bandes noires" : "Agrandissement de l'image"
-                FpSlider {
-                    id: zoomSlider
-                    width: 190
-                    valueWidth: 60
-                    from: -1; to: 4; stepSize: 0.05
-                    unit: ""
-                    value: Chiaki.window.ZoomFactor
-                    onMoved: (v) => { Chiaki.window.ZoomFactor = v; Chiaki.settings.sZoomFactor = v }
-                    Keys.onUpPressed: panel.nav(zoomSlider, -1)
-                    Keys.onDownPressed: panel.nav(zoomSlider, 1)
-                    KeyNavigation.left: modeSeg
+                    value: FarplayImage.vibrance
+                    onMoved: (v) => FarplayImage.vibrance = v
+                    Keys.onUpPressed: panel.nav(vibSlider, -1)
+                    Keys.onDownPressed: panel.nav(vibSlider, 1)
+                    KeyNavigation.left: panel.cols === 2 ? syncSeg : null
                 }
             }
         }

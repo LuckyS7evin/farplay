@@ -57,6 +57,8 @@ class Stats : public QObject
     Q_PROPERTY(bool vrr READ vrr WRITE setVrr NOTIFY mailboxChanged)
     // Mode développeur : lignes techniques de l'overlay et diagnostics FSR visibles
     Q_PROPERTY(bool devMode READ devMode WRITE setDevMode NOTIFY mailboxChanged)
+    // Panneau « pipeline GPU » en jeu (F6)
+    Q_PROPERTY(bool pipelineHud READ pipelineHud WRITE setPipelineHud NOTIFY mailboxChanged)
     Q_PROPERTY(bool csvLogging READ csvLogging WRITE setCsvLogging NOTIFY csvLoggingChanged)
     Q_PROPERTY(QString csvPath READ csvPath NOTIFY csvLoggingChanged)
     Q_PROPERTY(QVariantMap snapshot READ snapshot NOTIFY snapshotChanged)
@@ -139,6 +141,15 @@ public:
     void setMailbox(bool enabled);
     bool vrr() const { return vrr_enabled.load(std::memory_order_relaxed); }
     bool devMode() const { return dev_mode.load(std::memory_order_relaxed); }
+    bool pipelineHud() const { return pipeline_hud.load(std::memory_order_relaxed); }
+    void setPipelineHud(bool v)
+    {
+        if (v == pipelineHud())
+            return;
+        pipeline_hud.store(v);
+        emit mailboxChanged();
+    }
+    Q_INVOKABLE void togglePipelineHud() { setPipelineHud(!pipelineHud()); }
     void setDevMode(bool enabled);
     void setVrr(bool enabled);
     bool csvLogging() const { return csv_enabled; }
@@ -223,6 +234,7 @@ private:
     std::atomic<bool> mailbox_enabled{false};
     std::atomic<bool> vrr_enabled{false};
     std::atomic<bool> dev_mode{false};
+    std::atomic<bool> pipeline_hud{false};
     std::atomic<bool> session_active{false};
     int overlay_level = 1;
     bool csv_enabled = false;

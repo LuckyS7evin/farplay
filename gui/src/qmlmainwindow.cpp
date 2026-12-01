@@ -7871,6 +7871,9 @@ bool QmlMainWindow::handleShortcut(QKeyEvent *event)
         case Qt::Key_F4: // FARPLAY: couper/rétablir la frame gen interne
             farplay::FrameGen::instance().toggleSuspended();
             return true;
+        case Qt::Key_F6: // FARPLAY: panneau du pipeline GPU
+            farplay::Stats::instance().togglePipelineHud();
+            return true;
         case Qt::Key_F11:
             if (windowState() != Qt::WindowFullScreen)
                 fullscreenTime();

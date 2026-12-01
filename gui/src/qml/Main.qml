@@ -128,6 +128,16 @@ Item {
         stack.push(url, props || {});
     }
 
+    // FARPLAY: pipeline GPU en jeu (F6)
+    Loader {
+        z: 2450
+        active: Farplay.pipelineHud && !!Chiaki.session
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 24
+        source: "qrc:/farplay/ui/FpPipelineHud.qml"
+    }
+
     // FARPLAY: progression des tests (latence, optimisation) par-dessus le jeu
     Rectangle {
         z: 2500
