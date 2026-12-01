@@ -169,7 +169,7 @@ void Lab::step()
             const double fps_in = snap.value(QStringLiteral("fpsIn")).toDouble();
             QString reason;
             bool ok = true;
-            if (c.fg_mode == 1 && fps < 1.8 * std::max(fps_in, 20.0)) {
+            if (c.fg_mode == 1 && fps < 1.8 * (std::max)(fps_in, 20.0)) {
                 ok = false;
                 reason = QStringLiteral("%1 i/s distinctes seulement").arg(fps, 0, 'f', 0);
             } else if (gpu > 8.0) {
@@ -245,7 +245,7 @@ void Lab::step()
         for (const ArrivalSample &a : g_arrivals) {
             if (a.us <= press_us_ || med <= 0.0)
                 continue;
-            if (a.size > std::max(2.2 * med, med + 20000.0)) {
+            if (a.size > (std::max)(2.2 * med, med + 20000.0)) {
                 arrive_us_ = a.us;
                 trial_pts_ = a.pts;
                 lstate_ = LState::Arrived;
