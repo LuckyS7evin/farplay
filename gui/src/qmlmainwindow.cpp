@@ -6984,7 +6984,9 @@ void QmlMainWindow::render()
             farplay_raw_lead = farplay_newest - qparams.pts; // avance réelle, avant garde-fou
             farplay_has_lead = true;
             if (qparams.pts > farplay_newest - 0.001) {
-                qparams.pts = qMax(0.0, farplay_newest - 0.001);
+                // Seule image en file : la viser exactement. Viser 1 ms avant la placerait
+                // avant la plus ancienne image de la file (erreur pl_queue, rendu sauté).
+                qparams.pts = queue_depth_before_update >= 2 ? qMax(0.0, farplay_newest - 0.001) : farplay_newest;
                 farplay_clamped = true;
             }
         }
