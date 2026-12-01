@@ -5,6 +5,7 @@
 
 #include <QStandardPaths>
 #include <QDir>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QDateTime>
 #include <QFile>
@@ -186,7 +187,7 @@ static QString SanitizeLogMessage(const QString &msg)
 	return sanitized;
 }
 
-#define KEEP_LOG_FILES_COUNT 5
+#define KEEP_LOG_FILES_COUNT 10 // FARPLAY: 10 dernières sessions
 
 QString GetLogBaseDir()
 {
@@ -207,35 +208,18 @@ QString CreateLogFilename()
 {
 	static const QString date_format = "yyyy-MM-dd_HH-mm-ss-zzzzzz";
 	static const QString session_log_wildcard = "farplay_session_*.log"; // FARPLAY:
-	static const QRegularExpression session_log_regex("farplay_session_(.*).log");
 
 	QString dir_str = GetLogBaseDir();
 	if(dir_str.isEmpty())
 		return QString();
 	QDir dir = QDir(dir_str);
 
-	dir.setNameFilters({ session_log_wildcard });
-	auto existing_files = dir.entryList();
-	QVector<QPair<QString, QDateTime>> existing_files_date;
-	existing_files_date.resize(existing_files.count());
-	std::transform(existing_files.begin(), existing_files.end(), existing_files_date.begin(), [](const QString &filename) {
-		QDateTime date;
-		auto match = session_log_regex.match(filename);
-		if(match.hasMatch())
-			date = QDateTime::fromString(match.captured(1), date_format);
-		return QPair<QString, QDateTime>(filename, date);
-	});
-	std::sort(existing_files_date.begin(), existing_files_date.end(), [](const QPair<QString, QDateTime> &a, const QPair<QString, QDateTime> &b) {
-		return a.second > b.second;
-	});
-
-	for(int i=KEEP_LOG_FILES_COUNT; i<existing_files_date.count(); i++)
-	{
-		const auto &pair = existing_files_date[i];
-		if(!pair.second.isValid())
-			break;
-		dir.remove(pair.first);
-	}
+	// FARPLAY: tri par date de modification. Avant, la date était relue dans le nom
+	// (format « zzzzzz » non relisible) : toutes invalides, rien n'était jamais purgé.
+	dir.setNameFilters({ session_log_wildcard, QStringLiteral("chiaki_session_*.log") });
+	const QFileInfoList existing = dir.entryInfoList(QDir::Files, QDir::Time); // plus récent d'abord
+	for(int i = KEEP_LOG_FILES_COUNT - 1; i < existing.count(); i++)
+		dir.remove(existing[i].fileName());
 
 	QString filename = "farplay_session_" + QDateTime::currentDateTime().toString(date_format) + ".log";
 	return dir.absoluteFilePath(filename);

@@ -2177,6 +2177,10 @@ static void logRenderIdleStats(qint64 now_us, qint64 render_duration_us, bool re
 static void placebo_log_cb(void *user, pl_log_level level, const char *msg)
 {
     (void)user;
+    // FARPLAY: libplacebo annonce son tramage à chaque rendu (la frame gen alterne deux
+    // configurations) : des dizaines de milliers de lignes par session, sans intérêt.
+    if (level == PL_LOG_INFO && msg && std::strncmp(msg, "Dithering", 9) == 0)
+        return;
     if (detailedVerboseTelemetryEnabled() &&
         (level == PL_LOG_TRACE || level == PL_LOG_DEBUG)) {
         const uint64_t now_us = chiaki_time_now_monotonic_us();
