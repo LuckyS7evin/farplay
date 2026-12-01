@@ -52,7 +52,8 @@ class FrameGen : public QObject
     // Images répétées par la PS5 (jeu sous 30 fps) écartées : on interpole vers
     // la vraie image suivante au lieu de figer puis sauter.
     Q_PROPERTY(bool dedup READ dedup WRITE setDedup NOTIFY changed)
-    // Qualité du flux optique Farplay : 0 = rapide, 1 = équilibrée (défaut), 2 = qualité
+    // Qualité du flux optique Farplay : 0 = rapide, 1 = équilibrée (défaut), 2 = qualité,
+    // 3 = auto (descend si le flux dépasse ~3 ms de GPU, remonte s'il reste de la marge)
     Q_PROPERTY(int flowQuality READ flowQuality WRITE setFlowQuality NOTIFY changed)
 
 public:
@@ -151,6 +152,13 @@ private:
     int arr_rec_head_ = 0;
     QMutex arr_rec_mutex_;
     std::atomic<int> flow_quality_{1};
+    // Qualité automatique (thread de rendu)
+    int auto_q_ = 1;
+    double flow_ema_ = 0.0;
+    int auto_stable_ = 0;
+    int64_t auto_block_until_us_ = 0;
+    uint64_t auto_last_sig_ = 0;
+    int effectiveFlowQuality(uint64_t sig_b, double flow_ms, bool flow_used);
     // Tailles compressées récentes (médiane glissante) et dernière décision
     static constexpr int kSizes = 64;
     int64_t sizes_[kSizes] = {};

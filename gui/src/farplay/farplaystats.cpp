@@ -196,6 +196,15 @@ void Stats::noteMeasuredLatency(double pts, int64_t shown_us, double ms)
     Lab::instance().noteDisplayed(pts, shown_us);
 }
 
+void Stats::noteDecodeMs(double ms)
+{
+    if (ms <= 0.0 || ms > 500.0) // ≤ 0 : inconnu (images de démarrage)
+        return;
+    QMutexLocker l(&lat_mutex);
+    if (dec_samples.size() < 1024)
+        dec_samples.push_back(ms);
+}
+
 bool Stats::firstLaunch() const
 {
     return !QSettings(QStringLiteral("Farplay"), QStringLiteral("Farplay")).value(QStringLiteral("ui/wizard_done"), false).toBool();
@@ -721,6 +730,19 @@ void Stats::tick()
             std::nth_element(v.begin(), v.begin() + k, v.end());
             lat_p95 = v[k];
         }
+        if (!dec_samples.empty()) {
+            std::vector<double> v;
+            v.swap(dec_samples);
+            double sum = 0.0;
+            for (double x : v)
+                sum += x;
+            dec_avg = sum / v.size();
+            const size_t k = std::min(v.size() - 1, static_cast<size_t>(v.size() * 0.95));
+            std::nth_element(v.begin(), v.begin() + k, v.end());
+            dec_p95 = v[k];
+        }
+        s[QStringLiteral("decodeMs")] = dec_avg;
+        s[QStringLiteral("decodeP95")] = dec_p95;
         s[QStringLiteral("latencyMeasured")] = lat_avg;
         s[QStringLiteral("latencyMeasuredP95")] = lat_p95;
     }
@@ -764,7 +786,7 @@ void Stats::writeCsv(const QVariantMap &s)
                "upscaler,upscale_factor,gpu_upscale_avg_ms,gpu_upscale_p99_ms,out_resolution,output,src_peak_nits,"
                "requested_bitrate_mbps,target_bitrate_mbps,"
                "fg_state,fps_gen,fg_pyr_ms,fg_flow_ms,fg_synth_ms,fg_cost_ms,fg_delay_ms,"
-               "fps_out_1pct_low,pacing_margin_ms,audio_delay_ms,fps_distinct,gpu_denoise_avg_ms,fg_wait_pct,fg_calls_per_s,fg_wait_detail,fg_queue_detail,fsr_status,scene_cuts,dup_seen,dup_dropped,fec_repaired,fec_failed,keyframes,latency_measured_ms,latency_measured_p95_ms\n";
+               "fps_out_1pct_low,pacing_margin_ms,audio_delay_ms,fps_distinct,gpu_denoise_avg_ms,fg_wait_pct,fg_calls_per_s,fg_wait_detail,fg_queue_detail,fsr_status,scene_cuts,dup_seen,dup_dropped,fec_repaired,fec_failed,keyframes,latency_measured_ms,latency_measured_p95_ms,decode_ms,decode_p95_ms\n";
         emit csvLoggingChanged();
     }
     const double t = ((int64_t)chiaki_time_now_monotonic_us() - session_start_us) / 1e6;
@@ -783,7 +805,7 @@ void Stats::writeCsv(const QVariantMap &s)
         << f("requestedBitrate") << ',' << f("targetBitrate") << ','
         << str("fgState") << ',' << f("fpsGen") << ',' << f("fgPyrMs") << ',' << f("fgFlowMs") << ','
         << f("fgSynthMs") << ',' << f("fgCostMs") << ',' << f("fgDelayMs") << ','
-        << f("fpsOut1Low") << ',' << f("pacingMarginMs") << ',' << f("audioDelayMs") << ',' << f("fpsDistinct") << ',' << f("gpuDenoiseAvg") << ',' << f("fgWaitPct") << ',' << f("fgCallsPerSec") << ",\"" << str("fgWaitDetail") << "\",\"" << str("fgQueueDetail") << "\",\"" << str("fsrStatus") << "\"," << str("sceneCuts") << ',' << str("dupSeen") << ',' << str("dupDropped") << ',' << str("fecRepaired") << ',' << str("fecFailed") << ',' << str("keyframes") << ',' << f("latencyMeasured") << ',' << f("latencyMeasuredP95") << '\n';
+        << f("fpsOut1Low") << ',' << f("pacingMarginMs") << ',' << f("audioDelayMs") << ',' << f("fpsDistinct") << ',' << f("gpuDenoiseAvg") << ',' << f("fgWaitPct") << ',' << f("fgCallsPerSec") << ",\"" << str("fgWaitDetail") << "\",\"" << str("fgQueueDetail") << "\",\"" << str("fsrStatus") << "\"," << str("sceneCuts") << ',' << str("dupSeen") << ',' << str("dupDropped") << ',' << str("fecRepaired") << ',' << str("fecFailed") << ',' << str("keyframes") << ',' << f("latencyMeasured") << ',' << f("latencyMeasuredP95") << ',' << f("decodeMs") << ',' << f("decodeP95") << '\n';
     out.flush();
 }
 

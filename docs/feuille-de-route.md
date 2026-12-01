@@ -54,6 +54,11 @@
 ## À faire (liste restante)
 
 - [~] Outil de mesure de latence (🧪 appui simulé sur le stick droit → image reçue → affichée ; latence mesurée en continu dans l'overlay)
+- [ ] Mesure de latence au téléphone (ralenti 240 i/s), procédure : docs/mesure-latence-camera.md
+- [~] Qualité du flux optique « Auto » (🧪 baisse si le flux dépasse ~3 ms de GPU)
+- [~] Temps de décodage dans l'overlay et le CSV (🧪)
+- [ ] Préréglages par profil (image + frame gen rangés dans les profils existants)
+- [ ] Évaluer AMD VideoSR (AMF, Direct3D 11 : copie Vulkan → D3D11 nécessaire)
 - [ ] Éditeur de masque du HUD
 - [ ] Petit réseau de super-résolution entraîné sur le flux PS5
 - [~] Optimisation automatique (🧪 5 configurations mesurées ~10 s, objectif image ou latence)
@@ -61,8 +66,8 @@
 
 V2, avec un amendement du cahier des charges :
 
-- [ ] Nettoyeur temporel maison
-- [ ] Upscaling temporel FSR 3.1 ou 4.1
+- [~] Nettoyeur temporel maison (🧪 Image › Upscaling, avec FSR 1 / NIS)
+- [~] Upscaling temporel AMD (🧪 « FSR temporel » : FSR 4.1.2 IA / 3.1.6, vecteurs du flux Farplay, affûtage CAS)
 
 ## Plus tard
 

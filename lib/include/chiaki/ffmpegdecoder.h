@@ -27,6 +27,7 @@ struct chiaki_ffmpeg_frame_t
 	double duration;
 	bool recovered;
 	int64_t packet_size; // FARPLAY: taille compressée de l'image (octets), -1 si inconnue
+	double decode_ms; // FARPLAY: envoi du paquet au décodeur → image décodée récupérée (ms), -1 si inconnu
 };
 
 struct chiaki_ffmpeg_decoder_t
@@ -51,6 +52,10 @@ struct chiaki_ffmpeg_decoder_t
 	double synthetic_candidate_duration_us;
 	uint64_t synthetic_last_sample_time_us;
 	uint8_t synthetic_candidate_count;
+	// FARPLAY: instants d'envoi des derniers paquets (pts → µs), pour le temps de décodage
+	int64_t farplay_submit_pts[16];
+	uint64_t farplay_submit_us[16];
+	unsigned farplay_submit_head;
 };
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_ffmpeg_decoder_init(ChiakiFfmpegDecoder *decoder, ChiakiLog *log,

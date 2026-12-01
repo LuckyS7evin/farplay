@@ -114,8 +114,11 @@ Rectangle {
                 color: overlay.s.pacingOn ? overlay.cMint : overlay.cDim
             }
 
-            Key { text: "GPU décodage" }
-            Val { text: "n/d (phase 2)"; color: overlay.cDim }
+            Key { text: "Décodage" }
+            Val {
+                text: overlay.s.decodeMs > 0 ? "%1 ms · p95 %2 ms (paquet → image décodée)".arg(overlay.n1(overlay.s.decodeMs)).arg(overlay.n1(overlay.s.decodeP95)) : "—"
+                color: overlay.s.decodeMs > 0 ? overlay.cIvory : overlay.cDim
+            }
 
             Key { text: "GPU rendu source" }
             Val { text: "%1 · p99 %2".arg(overlay.ms(overlay.s.gpuFrameAvg)).arg(overlay.ms(overlay.s.gpuFrameP99)) }

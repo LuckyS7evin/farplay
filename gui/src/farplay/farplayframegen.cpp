@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 #include "farplay/farplayframegen.h"
 #include "farplay/farplaystats.h"
+#include "chiaki/time.h"
 #include "farplay/farplayimage.h"
 
 #include <QQmlEngine>
@@ -58,7 +59,7 @@ FrameGen::FrameGen(QObject *parent)
     engine_sel_.store(std::clamp(st.value(QStringLiteral("framegen/engine"), 1).toInt(), 0, 1));
     fsr_motion_.store(std::clamp(st.value(QStringLiteral("framegen/fsr_motion"), 0).toInt(), 0, 1));
     dedup_.store(st.value(QStringLiteral("framegen/dedup"), true).toBool());
-    flow_quality_.store(std::clamp(st.value(QStringLiteral("framegen/flow_quality"), 1).toInt(), 0, 2));
+    flow_quality_.store(std::clamp(st.value(QStringLiteral("framegen/flow_quality"), 1).toInt(), 0, 3));
 }
 
 void FrameGen::registerQml(bool amd_gpu)
@@ -139,7 +140,7 @@ void FrameGen::setDedup(bool v)
 
 void FrameGen::setFlowQuality(int v)
 {
-    v = std::clamp(v, 0, 2);
+    v = std::clamp(v, 0, 3);
     if (v != flowQuality()) {
         flow_quality_.store(v);
         save();
@@ -171,6 +172,37 @@ void FrameGen::noteDisplayTarget(int64_t now_us, double target_pts_s, double vsy
     }
     for (int i = 0; i < n; i++)
         Stats::instance().noteMeasuredLatency(pts_shown[i], shown_us, samples[i]);
+}
+
+int FrameGen::effectiveFlowQuality(uint64_t sig_b, double flow_ms, bool flow_used)
+{
+    const int q = flowQuality();
+    if (q != 3)
+        return q;
+    // Mesure une fois par nouvelle image reçue, seulement quand le flux sert.
+    if (!flow_used || sig_b == auto_last_sig_)
+        return auto_q_;
+    auto_last_sig_ = sig_b;
+    flow_ema_ = flow_ema_ <= 0.0 ? flow_ms : 0.85 * flow_ema_ + 0.15 * flow_ms;
+    const int64_t now = static_cast<int64_t>(chiaki_time_now_monotonic_us());
+    constexpr double kBudget = 3.0; // ms de GPU pour le flux
+    if (flow_ema_ > kBudget && auto_q_ > 0) {
+        auto_q_--;
+        flow_ema_ = 0.0;
+        auto_stable_ = 0;
+        auto_block_until_us_ = now + 60000000; // pas de remontée pendant 60 s
+    } else if (auto_q_ < 2 && now >= auto_block_until_us_
+               && flow_ema_ * (auto_q_ == 1 ? 4.0 : 2.5) < 0.8 * kBudget) {
+        // Le niveau supérieur coûte ~2,5× (rapide → équilibrée) ou ~4× (→ qualité)
+        if (++auto_stable_ >= 90) { // ≈ 3 s de marge confortable
+            auto_q_++;
+            flow_ema_ = 0.0;
+            auto_stable_ = 0;
+        }
+    } else {
+        auto_stable_ = 0;
+    }
+    return auto_q_;
 }
 
 bool FrameGen::dropDuplicate(int64_t packet_size)
@@ -628,7 +660,11 @@ bool FrameGen::render(pl_renderer renderer, const struct pl_frame_mix *mix,
     if (w < 16 || h < 16)
         return false;
 
-    engine_.setQuality(flowQuality());
+    {
+        // Flux réellement utilisé : moteur Farplay, guide de FSR ou nettoyeur temporel.
+        const bool flow_used = interp && (engine() == 0 || fsrMotion() == 1 || Image::instance().temporalClean() > 0);
+        engine_.setQuality(effectiveFlowQuality(mix->signatures[std::max(ib, 0)], engine_.timings().flow_ms, flow_used));
+    }
     // Rendu (une fois) des images reçues A et B avec tout le pipeline
     // (upscaling FSR, lissage, HDR) dans les textures du moteur.
     const uint64_t sig[2] = { mix->signatures[ia], mix->signatures[ib] };

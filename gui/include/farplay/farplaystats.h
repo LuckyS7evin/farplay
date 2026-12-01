@@ -117,6 +117,8 @@ public:
     }
     // Latence mesurée : image de pts `pts` reçue puis affichée à `shown_us` après `ms` (thread de rendu)
     void noteMeasuredLatency(double pts, int64_t shown_us, double ms);
+    // Temps de décodage d'une image (envoi du paquet → image décodée), thread de réception
+    void noteDecodeMs(double ms);
     // Session en cours (thread GUI), pour les outils de mesure
     StreamSession *currentSession() const;
     void noteSceneCut() { scene_cuts.fetch_add(1, std::memory_order_relaxed); }
@@ -189,6 +191,8 @@ private:
     QMutex lat_mutex;
     std::vector<double> lat_samples;     // fenêtre en cours (≈ 1 s)
     double lat_avg = 0.0, lat_p95 = 0.0; // dernière fenêtre
+    std::vector<double> dec_samples;
+    double dec_avg = 0.0, dec_p95 = 0.0;
     std::function<StreamSession *()> session_fn;
     mutable QMutex up_status_mutex;
     QString up_status;

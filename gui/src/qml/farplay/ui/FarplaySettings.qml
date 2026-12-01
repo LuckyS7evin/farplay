@@ -513,10 +513,10 @@ FocusScope {
                             divider: true
                             visible: FarplayFrameGen.engine === 0 || FarplayFrameGen.fsrMotion === 1
                             title: "Qualité du flux optique"
-                            description: "Rapide : moins de calcul GPU. Qualité : vecteurs plus fins et mouvements rapides mieux suivis, plus de calcul GPU."
+                            description: "Rapide : moins de calcul GPU. Qualité : vecteurs plus fins et mouvements rapides mieux suivis, plus de calcul GPU. Auto : baisse d'un cran si le flux dépasse ~3 ms de GPU, remonte quand il reste de la marge."
                             FpSegmented {
                                 enabled: FarplayFrameGen.mode === 1
-                                model: ["Rapide", "Équilibrée", "Qualité"]
+                                model: ["Rapide", "Équilibrée", "Qualité", "Auto"]
                                 currentIndex: FarplayFrameGen.flowQuality
                                 onActivated: (i) => FarplayFrameGen.flowQuality = i
                             }

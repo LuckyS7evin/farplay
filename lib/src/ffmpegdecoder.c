@@ -4,6 +4,7 @@
 #include <libavcodec/avcodec.h>
 #include <libavutil/pixdesc.h>
 #include <math.h>
+#include <string.h>
 
 static enum AVCodecID chiaki_codec_av_codec_id(ChiakiCodec codec)
 {
@@ -40,6 +41,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_ffmpeg_decoder_init(ChiakiFfmpegDecoder *de
 	decoder->frames_lost = 0;
 	decoder->frame_recovered = false;
 	decoder->synthetic_packet_pts = 0;
+	memset(decoder->farplay_submit_pts, 0, sizeof(decoder->farplay_submit_pts)); // FARPLAY:
+	memset(decoder->farplay_submit_us, 0, sizeof(decoder->farplay_submit_us));
+	decoder->farplay_submit_head = 0;
 	decoder->synthetic_framerate = (AVRational){max_fps > 0 ? (int)max_fps : 60, 1};
 	decoder->synthetic_time_base = (AVRational){1, 1000000};
 	decoder->synthetic_frame_duration_us = chiaki_ffmpeg_decoder_default_frame_duration_us(max_fps);
@@ -198,6 +202,9 @@ CHIAKI_EXPORT bool chiaki_ffmpeg_decoder_video_sample_cb(uint8_t *buf, size_t bu
 	packet->dts = decoder->synthetic_packet_pts;
 	packet->duration = synthetic_duration_pts;
 	packet->opaque = (void *)(uintptr_t)buf_size; // FARPLAY: taille compressée
+	decoder->farplay_submit_pts[decoder->farplay_submit_head % 16] = packet->pts; // FARPLAY: temps de décodage
+	decoder->farplay_submit_us[decoder->farplay_submit_head % 16] = chiaki_time_now_monotonic_us();
+	decoder->farplay_submit_head++;
 #if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(59, 8, 100)
 	packet->time_base = decoder->synthetic_time_base;
 #endif
@@ -295,6 +302,19 @@ CHIAKI_EXPORT ChiakiFfmpegFrame chiaki_ffmpeg_decoder_pull_frame(ChiakiFfmpegDec
 	frame_plus_stats.frame = frame;
 	frame_plus_stats.recovered = recovered;
 	frame_plus_stats.packet_size = -1;
+	frame_plus_stats.decode_ms = -1.0;
+	if(frame) // FARPLAY: temps de décodage (même pts que le paquet envoyé)
+	{
+		const uint64_t now_us = chiaki_time_now_monotonic_us();
+		for(unsigned i = 0; i < 16; i++)
+		{
+			if(decoder->farplay_submit_us[i] && decoder->farplay_submit_pts[i] == frame->pts)
+			{
+				frame_plus_stats.decode_ms = (now_us - decoder->farplay_submit_us[i]) / 1000.0;
+				break;
+			}
+		}
+	}
 	if(frame)
 	{
 #ifdef AV_CODEC_FLAG_COPY_OPAQUE
