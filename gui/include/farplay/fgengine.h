@@ -135,6 +135,16 @@ private:
     int bwdLevel() const { return quality_ == 0 ? 1 : 0; }
     FlowSet fwd_; // A→B, niveau kFlowLevel (selon la qualité) : synthèse du moteur Farplay
     FlowSet bwd_; // B→A, niveau 0 : vecteurs fournis à FSR
+    // Vecteurs B→A affinés pour FSR / nettoyeur : choix par pixel parmi les voisins
+    // (contours suivis), puis zones découvertes remplies par le vecteur du décor voisin.
+    pl_tex mv_refined_ = nullptr; // xy vecteur, z coût de correspondance
+    pl_tex mv_final_ = nullptr;   // xy vecteur
+    bool refine_mv_ = true;
+    bool refineMotion(Slot &cur, Slot &prev, int level);
+public:
+    // Banc de test : affinage des vecteurs B→A (activé par défaut).
+    void setRefineMotion(bool on) { refine_mv_ = on; bwd_.valid = false; }
+private:
 
     pl_tex out_ = nullptr;
     pl_tex dummy_ = nullptr; // 1×1, lié à « tprev » quand il n'y a pas de flux précédent

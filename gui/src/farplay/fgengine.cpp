@@ -236,6 +236,7 @@ bool FgEngine::prepareMotion(pl_tex flow, pl_tex dst, float deadzone_px)
     const float size[2] = { static_cast<float>(dst->params.w), static_cast<float>(dst->params.h) };
     const float dz = std::max(deadzone_px, 0.0f);
     pl_shader_desc d = texDesc("src", flow);
+    d.binding.sample_mode = PL_TEX_SAMPLE_NEAREST; // pas de vecteurs mélangés aux contours
     pl_shader_var vars[2] = { vec2Var("size", size), floatVar("dz", &dz) };
     static const char *body = R"(
     vec2 v = texture(src, fp_pos).xy;
@@ -277,6 +278,7 @@ bool FgEngine::temporalClean(uint64_t sig_prev, uint64_t sig_cur, float strength
     const float px[2] = { 1.0f / w, 1.0f / h };
     const float st = std::clamp(strength, 0.0f, 0.9f);
     pl_shader_desc descs[3] = { texDesc("ta", a->rgb), texDesc("tb", b->rgb), texDesc("flow", flow) };
+    descs[2].binding.sample_mode = PL_TEX_SAMPLE_NEAREST; // pas de vecteurs mélangés aux contours
     pl_shader_var vars[2] = { vec2Var("px", px), floatVar("strength", &st) };
     if (!pass(clean_tmp_, "fg-clean", "", kCleanBody, descs, 3, vars, 2))
         return false;
@@ -325,6 +327,8 @@ void FgEngine::destroy()
         destroyFlow(bwd_);
         pl_tex_destroy(gpu_, &out_);
         pl_tex_destroy(gpu_, &dummy_);
+        pl_tex_destroy(gpu_, &mv_refined_);
+        pl_tex_destroy(gpu_, &mv_final_);
         pl_tex_destroy(gpu_, &clean_tmp_);
     }
     if (dp_)
@@ -587,11 +591,114 @@ pl_tex FgEngine::flowFor(uint64_t sig_a, uint64_t sig_b)
         // Blocs de B cherchés dans A : vecteur B→A en chaque pixel de B.
         if (!computeFlow(*b, *a, bwd_, bwdLevel()))
             return nullptr;
+        if (refine_mv_) {
+            // Flux aller A→B (celui de la synthèse) pour le contrôle aller-retour
+            if (!fwd_.valid || fwd_.a != sig_a || fwd_.b != sig_b) {
+                if (!computeFlow(*a, *b, fwd_, fwdLevel()))
+                    return nullptr;
+                fwd_.a = sig_a;
+                fwd_.b = sig_b;
+                fwd_.valid = true;
+            }
+            if (!refineMotion(*b, *a, bwdLevel()))
+                return nullptr;
+        }
         bwd_.a = sig_a;
         bwd_.b = sig_b;
         bwd_.valid = true;
     }
-    return bwd_.smooth;
+    return refine_mv_ ? mv_final_ : bwd_.smooth;
+}
+
+// Affinage des vecteurs B→A (idée reprise de PushFPS, réécrite) :
+// 1) par pixel, parmi le vecteur brut du pixel et ceux de ses 8 voisins (avant
+//    médiane), garder celui dont le voisinage 3×3 de B correspond le mieux à A :
+//    les limites de mouvement suivent l'image (cheveux, silhouettes) et non la grille ;
+// 2) un pixel dont même le meilleur vecteur ne trouve pas de correspondance dans A
+//    est du décor que l'objet vient de découvrir : il reçoit le vecteur du pixel
+//    fiable voisin de luminance la plus proche (le décor, qui bouge avec le décor),
+//    au lieu d'être entraîné avec l'objet (aplats, « gelée » autour des personnages).
+//    « Pas de correspondance » : coût photométrique élevé, ou désaccord aller-retour
+//    (le point visé dans A doit, par le flux A→B, revenir au pixel de départ ; sur un
+//    décor peu texturé, le vecteur de l'objet passe le test photométrique mais pas
+//    celui-ci).
+bool FgEngine::refineMotion(Slot &cur, Slot &prev, int level)
+{
+    const pl_tex raw = bwd_.lvl[level];
+    const int w = raw->params.w, h = raw->params.h;
+    if (!ensureTex(&mv_refined_, fmt_flow_, w, h) || !ensureTex(&mv_final_, fmt_flow_, w, h))
+        return false;
+    const float px[2] = { 1.0f / w, 1.0f / h };
+    {
+        static const char *body = R"(
+    vec2 uv = fp_pos;
+    float c[9];
+    for (int j = 0; j < 9; j++)
+        c[j] = texture(lc, uv + vec2(float(j % 3 - 1), float(j / 3 - 1)) * px).r;
+    float best = 1e9;
+    vec2 bv = vec2(0.0);
+    for (int k = 0; k < 10; k++) {
+        vec2 v = k < 9 ? texture(raw, uv + vec2(float(k % 3 - 1), float(k / 3 - 1)) * px).xy
+                       : texture(smo, uv).xy;
+        float cost = 0.0;
+        for (int j = 0; j < 9; j++)
+            cost += abs(c[j] - texture(lp, uv + v + vec2(float(j % 3 - 1), float(j / 3 - 1)) * px).r);
+        cost *= 1.0 / 9.0;
+        if (k != 4) cost += 0.002; // à égalité, le vecteur du pixel lui-même
+        if (cost < best) { best = cost; bv = v; }
+    }
+    // Désaccord aller-retour, en pixels du niveau
+    vec2 f = texture(fwd, uv + bv).xy;
+    float dis = length((bv + f) / px);
+    color = vec4(bv, best, dis);
+)";
+        pl_shader_desc d[5] = { texDesc("lc", cur.lum[level]), texDesc("lp", prev.lum[level]),
+                                texDesc("raw", raw), texDesc("smo", bwd_.smooth), texDesc("fwd", fwd_.smooth) };
+        d[2].binding.sample_mode = PL_TEX_SAMPLE_NEAREST;
+        d[3].binding.sample_mode = PL_TEX_SAMPLE_NEAREST;
+        d[4].binding.sample_mode = PL_TEX_SAMPLE_NEAREST;
+        pl_shader_var v = vec2Var("px", px);
+        if (!pass(mv_refined_, "fg-flow-refine", "", body, d, 5, &v, 1))
+            return false;
+    }
+    {
+        static const char *body = R"(
+    vec2 uv = fp_pos;
+    vec4 own = texture(ref, uv);
+    if (own.z <= thr && own.w <= dthr) {
+        color = vec4(own.xy, 0.0, 1.0);
+    } else {
+        float lc = texture(lum, uv).r;
+        float bs = 1e9;
+        vec2 bv = own.xy;
+        for (int r = 0; r < 7; r++) {
+            float rad = r == 0 ? 2.0 : (r == 1 ? 4.0 : (r == 2 ? 8.0 : (r == 3 ? 12.0 : (r == 4 ? 16.0 : (r == 5 ? 24.0 : 32.0)))));
+            for (int d = 0; d < 8; d++) {
+                vec2 dir = d == 0 ? vec2(1.0, 0.0) : d == 1 ? vec2(-1.0, 0.0) : d == 2 ? vec2(0.0, 1.0) : d == 3 ? vec2(0.0, -1.0)
+                         : d == 4 ? vec2(1.0, 1.0) : d == 5 ? vec2(-1.0, 1.0) : d == 6 ? vec2(1.0, -1.0) : vec2(-1.0, -1.0);
+                vec2 q = uv + dir * rad * px;
+                if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0)
+                    continue;
+                vec4 cand = texture(ref, q);
+                if (cand.z > thr || cand.w > 0.5 * dthr)
+                    continue;
+                float s = abs(texture(lum, q).r - lc) + 0.002 * rad;
+                if (s < bs) { bs = s; bv = cand.xy; }
+            }
+        }
+        color = vec4(bv, 0.0, 1.0);
+    }
+)";
+        const float thr = 0.035f; // écart moyen de luminance au-delà duquel il n'y a pas de correspondance
+        const float dthr = 1.5f;  // désaccord aller-retour (pixels du niveau) au-delà duquel non plus
+        pl_shader_desc d[2] = { texDesc("ref", mv_refined_), texDesc("lum", cur.lum[level]) };
+        d[0].binding.sample_mode = PL_TEX_SAMPLE_NEAREST;
+        d[1].binding.sample_mode = PL_TEX_SAMPLE_NEAREST;
+        pl_shader_var vars[3] = { vec2Var("px", px), floatVar("thr", &thr), floatVar("dthr", &dthr) };
+        if (!pass(mv_final_, "fg-flow-fill", "", body, d, 2, vars, 3))
+            return false;
+    }
+    return true;
 }
 
 pl_tex FgEngine::synthesize(uint64_t sig_a, uint64_t sig_b, float t, bool hud_protect)

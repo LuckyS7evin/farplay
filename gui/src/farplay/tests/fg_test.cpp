@@ -316,7 +316,72 @@ int main(int argc, char **argv)
             if (!(e1 > e0 * 1.02 && e1 < e0 * 2.0)) { std::printf("ÉCHEC : affûtage hors plage\n"); rc_sharp = 1; }
         }
     }
-    int rc = rc_mv | rc_clean | rc_sharp;
+    // Objet texturé (disque) qui se déplace sur un décor fixe : vecteurs B→A attendus
+    // −d dans le disque de B, 0 ailleurs (y compris le décor que le disque découvre).
+    // Erreur moyenne mesurée près des contours, sans puis avec l'affinage.
+    int rc_edge = 0;
+    {
+        const float cx = W * 0.5f, cy = H * 0.5f, rad = 140.0f;
+        auto disc = [&](std::vector<float> &rgb, float ox, float oy) {
+            rgb.resize(size_t(W) * H * 4);
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++) {
+                    float *p = &rgb[(size_t(y) * W + x) * 4];
+                    const float dxp = x - (cx + ox), dyp = y - (cy + oy);
+                    float v;
+                    if (dxp * dxp + dyp * dyp < rad * rad)
+                        v = 0.55f + 0.4f * (scene(dxp * 2.0f + 500.0f, dyp * 2.0f + 300.0f) - 0.5f); // objet clair texturé
+                    else
+                        v = 0.6f * scene(float(x), float(y)); // décor fixe
+                    p[0] = v; p[1] = 0.8f * v + 0.1f; p[2] = 0.6f * v + 0.2f; p[3] = 1.0f;
+                }
+        };
+        std::vector<float> oa, ob;
+        disc(oa, 0.0f, 0.0f);
+        disc(ob, dx, dy);
+        double err[2] = { 0, 0 };
+        for (int pass = 0; pass < 2; pass++) {
+            eng.setRefineMotion(pass == 1);
+            bool nd = false;
+            pl_tex s1 = eng.acquireSlot(21, W, H, &nd);
+            pl_tex s2 = (s1 && upload(vk->gpu, s1, oa) && eng.finishSlot(21)) ? eng.acquireSlot(22, W, H, &nd) : nullptr;
+            pl_tex mv = (s2 && upload(vk->gpu, s2, ob) && eng.finishSlot(22)) ? eng.flowFor(21, 22) : nullptr;
+            const int fw = mv ? mv->params.w : 0, fh = mv ? mv->params.h : 0;
+            std::vector<float> fl(size_t(fw) * fh * 4);
+            pl_tex_transfer_params tp = {};
+            tp.tex = mv;
+            tp.ptr = fl.data();
+            if (!mv || mv->params.format->texel_size != 16 || !pl_tex_download(vk->gpu, &tp)) { rc_edge = 1; break; }
+            double sum = 0; int n = 0;
+            double zs[3] = {0, 0, 0}; int zn[3] = {0, 0, 0}; // 0 bord intérieur, 1 bord extérieur, 2 découvert
+            for (int y = 0; y < fh; y++)
+                for (int x = 0; x < fw; x++) {
+                    const float ix = (x + 0.5f) * W / fw, iy = (y + 0.5f) * H / fh;
+                    const float db = std::hypot(ix - (cx + dx), iy - (cy + dy)) - rad; // contour de B
+                    const float da = std::hypot(ix - cx, iy - cy) - rad;             // contour de A
+                    if (std::fabs(db) > 24.0f && !(da < 0 && db > 0))
+                        continue; // loin des contours, hors zone découverte
+                    const bool in = db < 0;
+                    const float gx = in ? -dx : 0.0f, gy = in ? -dy : 0.0f;
+                    const float vx = fl[(size_t(y) * fw + x) * 4] * W, vy = fl[(size_t(y) * fw + x) * 4 + 1] * H;
+                    const double e = std::hypot(vx - gx, vy - gy);
+                    sum += e;
+                    n++;
+                    const int z = (da < 0 && db > 0) ? 2 : (in ? 0 : 1);
+                    zs[z] += e; zn[z]++;
+                }
+            err[pass] = n ? sum / n : 0;
+            if (std::getenv("FG_EDGE_DETAIL"))
+                std::printf("  %s : intérieur %.2f (%d) · extérieur %.2f (%d) · découvert %.2f (%d)\n", pass ? "affinée" : "brute",
+                            zn[0] ? zs[0] / zn[0] : 0, zn[0], zn[1] ? zs[1] / zn[1] : 0, zn[1], zn[2] ? zs[2] / zn[2] : 0, zn[2]);
+        }
+        eng.setRefineMotion(true);
+        std::printf("contours objet/décor : erreur des vecteurs brute %.2f px -> affinée %.2f px\n", err[0], err[1]);
+        // Mouvement lent : rien à corriger, ne pas dégrader ; sinon gain d'au moins 20 %.
+        const bool fast = std::hypot(dx, dy) >= 10.0f;
+        if (!rc_edge && err[1] > err[0] * (fast ? 0.8 : 1.05)) { std::printf("ÉCHEC : l'affinage n'améliore pas les contours\n"); rc_edge = 1; }
+    }
+    int rc = rc_mv | rc_clean | rc_sharp | rc_edge;
     if (gain < 5.0) { std::printf("ÉCHEC : gain %.2f dB < 5 dB\n", gain); rc = 1; }
     if (hud < 40.0) { std::printf("ÉCHEC : HUD %.2f dB < 40 dB\n", hud); rc = 1; }
 
