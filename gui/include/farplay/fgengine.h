@@ -65,6 +65,10 @@ public:
     // Affûtage adaptatif au contraste (type CAS) d'une texture, en place
     // (après FSR temporel, qui n'affûte pas ou peu). `amount` 0..1.
     bool sharpenInPlace(pl_tex tex, float amount);
+    // Vecteurs pour FSR temporel : flux (coord. normalisées) rééchantillonné dans
+    // `dst` ; sous `deadzone_px` pixels de `dst`, le vecteur est mis à zéro (le bruit
+    // du flux sur une image fixe ferait rééchantillonner l'historique et le flouter).
+    bool prepareMotion(pl_tex flow, pl_tex dst, float deadzone_px);
     // Copie (avec conversion de format) d'une texture dans une autre, même taille.
     bool copyInto(pl_tex src, pl_tex dst);
 

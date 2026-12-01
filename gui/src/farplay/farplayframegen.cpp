@@ -322,7 +322,9 @@ bool FrameGen::renderTemporalUp(pl_renderer renderer, const pl_frame *src, uint6
         p.format = pl_find_named_fmt(engine_lr_.gpu(), "rg16f");
         p.sampleable = true;
         p.renderable = true;
-        if (p.format && pl_tex_recreate(engine_lr_.gpu(), &up_mv_, &p) && engine_lr_.copyInto(flow, up_mv_)) {
+        // Vecteurs < 0,35 px mis à zéro : sur une image fixe, le bruit du flux faisait
+        // rééchantillonner l'historique de FSR à chaque image (flou à l'arrêt).
+        if (p.format && pl_tex_recreate(engine_lr_.gpu(), &up_mv_, &p) && engine_lr_.prepareMotion(flow, up_mv_, 0.35f)) {
             mv = up_mv_;
             sx = static_cast<float>(sw);
             sy = static_cast<float>(sh);

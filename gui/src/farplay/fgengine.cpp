@@ -229,6 +229,23 @@ const char *kSharpenBody = R"(
 
 } // namespace
 
+bool FgEngine::prepareMotion(pl_tex flow, pl_tex dst, float deadzone_px)
+{
+    if (!flow || !dst)
+        return false;
+    const float size[2] = { static_cast<float>(dst->params.w), static_cast<float>(dst->params.h) };
+    const float dz = std::max(deadzone_px, 0.0f);
+    pl_shader_desc d = texDesc("src", flow);
+    pl_shader_var vars[2] = { vec2Var("size", size), floatVar("dz", &dz) };
+    static const char *body = R"(
+    vec2 v = texture(src, fp_pos).xy;
+    if (length(v * size) < dz)
+        v = vec2(0.0);
+    color = vec4(v, 0.0, 1.0);
+)";
+    return pass(dst, "fg-flow-mv", "", body, &d, 1, vars, 2);
+}
+
 bool FgEngine::sharpenInPlace(pl_tex tex, float amount)
 {
     if (!tex || amount <= 0.0f)
