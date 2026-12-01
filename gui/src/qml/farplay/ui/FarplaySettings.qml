@@ -609,6 +609,7 @@ FocusScope {
                                     id: tuneGoal
                                     model: ["Image", "Latence"]
                                     currentIndex: 0
+                                    onActivated: (i) => tuneGoal.currentIndex = i
                                 }
                                 FpButton {
                                     enabled: page.overlay && !FarplayLab.running
