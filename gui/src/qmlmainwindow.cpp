@@ -4,6 +4,7 @@
 #include "chiaki/log.h"
 #include "chiaki/time.h"
 #include "streamsession.h"
+#include "farplay/farplaylab.h"
 #include "farplay/farplaystats.h" // FARPLAY:
 #include "farplay/farplayimage.h" // FARPLAY:
 #include "farplay/farplayframegen.h" // FARPLAY:
@@ -3035,6 +3036,7 @@ void QmlMainWindow::presentFrame(ChiakiFfmpegFrame frame, int32_t frames_lost, q
 
     if (!frame.frame)
         return;
+    farplay::Lab::instance().noteArrival(frame.packet_size, present_entry_us, frame.pts); // FARPLAY: test de latence
     // FARPLAY: image répétée par la PS5 (jeu sous 30 fps) : écartée, la frame gen
     // interpole directement vers la vraie image suivante.
     if (farplay::FrameGen::instance().dropDuplicate(frame.packet_size)) {
@@ -7029,6 +7031,11 @@ void QmlMainWindow::render()
         // FARPLAY: diagnostic de la file pour la frame gen (profondeur, avance de la dernière image sur la cible)
         if (farplay_has_lead)
             farplay::FrameGen::instance().noteLead(farplay_raw_lead);
+        // FARPLAY: latence mesurée (réception → affichage) : instant visé en pts absolu
+        if (playback_started && queue_pts_origin >= 0.0 && frame_mix.num_frames > 0
+            && farplay::FrameGen::instance().timedPresentation())
+            farplay::FrameGen::instance().noteDisplayTarget(static_cast<int64_t>(ts_pre_update),
+                                                            qparams.pts + queue_pts_origin, vsync_duration);
         if (farplay::FrameGen::instance().internalActive())
             farplay::Stats::instance().noteQueueDiag(pl_queue_num_frames(placebo_queue),
                 farplay_raw_lead * 1000.0, kept_frame_enqueued, farplay_clamped);

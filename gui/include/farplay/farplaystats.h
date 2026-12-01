@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QPointer>
 #include <atomic>
+#include <vector>
 #include <cstdint>
 #include <functional>
 
@@ -21,6 +22,8 @@ struct AVFrame;
 struct pl_render_info;
 class QmlMainWindow;
 class QmlBackend;
+
+class StreamSession;
 
 namespace farplay {
 
@@ -112,6 +115,10 @@ public:
         QMutexLocker l(&up_status_mutex);
         up_status = status;
     }
+    // Latence mesurée : image de pts `pts` reçue puis affichée à `shown_us` après `ms` (thread de rendu)
+    void noteMeasuredLatency(double pts, int64_t shown_us, double ms);
+    // Session en cours (thread GUI), pour les outils de mesure
+    StreamSession *currentSession() const;
     void noteSceneCut() { scene_cuts.fetch_add(1, std::memory_order_relaxed); }
     // Image quasi vide reçue (répétition probable) ; `dropped` : écartée par la frame gen.
     void noteDuplicate(bool dropped) { dup_seen.fetch_add(1, std::memory_order_relaxed); if (dropped) dup_dropped.fetch_add(1, std::memory_order_relaxed); }
@@ -179,6 +186,10 @@ private:
     std::atomic<uint32_t> scene_cuts{0};
     std::atomic<uint32_t> dup_seen{0}, dup_dropped{0};
     std::atomic<double> temporal_up_ms{0.0};
+    QMutex lat_mutex;
+    std::vector<double> lat_samples;     // fenêtre en cours (≈ 1 s)
+    double lat_avg = 0.0, lat_p95 = 0.0; // dernière fenêtre
+    std::function<StreamSession *()> session_fn;
     mutable QMutex up_status_mutex;
     QString up_status;
     uint32_t fec_base_ok = 0, fec_base_fail = 0, key_base = 0; // compteurs de la lib au début de la session

@@ -12,6 +12,8 @@ target_sources(chiaki PRIVATE
 	src/farplay/farplayframegen.cpp
 	include/farplay/fsrframegen.h
 	src/farplay/fsrframegen.cpp
+	include/farplay/farplaylab.h
+	src/farplay/farplaylab.cpp
 	res/farplay/farplay.qrc
 	res/farplay/assets.qrc
 )

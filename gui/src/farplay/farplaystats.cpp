@@ -8,6 +8,7 @@
 #include "chiaki/videoreceiver.h"
 #include "farplay/farplayimage.h"
 #include "farplay/farplayframegen.h"
+#include "farplay/farplaylab.h"
 
 #include <libplacebo/renderer.h>
 
@@ -155,6 +156,7 @@ void Stats::registerQml(QmlBackend *backend, QmlMainWindow *window)
     qmlRegisterSingletonInstance("org.streetpea.chiaking", 1, 0, "Farplay", &s);
     Image::registerQml();
     FrameGen::registerQml(window->amdCard());
+    Lab::registerQml();
 
     QPointer<QmlBackend> b(backend);
     s.net = [b]() {
@@ -171,11 +173,27 @@ void Stats::registerQml(QmlBackend *backend, QmlMainWindow *window)
         n.target_bitrate_mbps = session->GetFarplayTargetBitrate() / 1e6; // bit/s (97087000 pour 100 Mbps demandés)
         return n;
     };
+    s.session_fn = [b]() -> StreamSession * { return b ? b->qmlSession() : nullptr; };
     connect(backend, &QmlBackend::sessionChanged, &s, [&s](StreamSession *session) {
         s.setSessionActive(session != nullptr);
     });
     // Le mode de présentation est lu à la (re)création de la swapchain.
     connect(&s, &Stats::mailboxChanged, window, &QmlMainWindow::updateVSync);
+}
+
+StreamSession *Stats::currentSession() const
+{
+    return session_fn ? session_fn() : nullptr;
+}
+
+void Stats::noteMeasuredLatency(double pts, int64_t shown_us, double ms)
+{
+    {
+        QMutexLocker l(&lat_mutex);
+        if (lat_samples.size() < 1024)
+            lat_samples.push_back(ms);
+    }
+    Lab::instance().noteDisplayed(pts, shown_us);
 }
 
 bool Stats::firstLaunch() const
@@ -689,6 +707,23 @@ void Stats::tick()
     s[QStringLiteral("fgSynthMs")] = fsynth;
     s[QStringLiteral("fgPyrMs")] = fpyr;
     s[QStringLiteral("sceneCuts")] = static_cast<int>(scene_cuts.load(std::memory_order_relaxed));
+    {
+        // Latence mesurée réception → affichage (moyenne et 95e centile sur la dernière seconde)
+        QMutexLocker l(&lat_mutex);
+        if (!lat_samples.empty()) {
+            std::vector<double> v;
+            v.swap(lat_samples);
+            double sum = 0.0;
+            for (double x : v)
+                sum += x;
+            lat_avg = sum / v.size();
+            const size_t k = std::min(v.size() - 1, static_cast<size_t>(v.size() * 0.95));
+            std::nth_element(v.begin(), v.begin() + k, v.end());
+            lat_p95 = v[k];
+        }
+        s[QStringLiteral("latencyMeasured")] = lat_avg;
+        s[QStringLiteral("latencyMeasuredP95")] = lat_p95;
+    }
     s[QStringLiteral("dupSeen")] = static_cast<int>(dup_seen.load(std::memory_order_relaxed));
     s[QStringLiteral("dupDropped")] = static_cast<int>(dup_dropped.load(std::memory_order_relaxed));
     s[QStringLiteral("fgCostMs")] = fg_cost;
@@ -729,7 +764,7 @@ void Stats::writeCsv(const QVariantMap &s)
                "upscaler,upscale_factor,gpu_upscale_avg_ms,gpu_upscale_p99_ms,out_resolution,output,src_peak_nits,"
                "requested_bitrate_mbps,target_bitrate_mbps,"
                "fg_state,fps_gen,fg_pyr_ms,fg_flow_ms,fg_synth_ms,fg_cost_ms,fg_delay_ms,"
-               "fps_out_1pct_low,pacing_margin_ms,audio_delay_ms,fps_distinct,gpu_denoise_avg_ms,fg_wait_pct,fg_calls_per_s,fg_wait_detail,fg_queue_detail,fsr_status,scene_cuts,dup_seen,dup_dropped,fec_repaired,fec_failed,keyframes\n";
+               "fps_out_1pct_low,pacing_margin_ms,audio_delay_ms,fps_distinct,gpu_denoise_avg_ms,fg_wait_pct,fg_calls_per_s,fg_wait_detail,fg_queue_detail,fsr_status,scene_cuts,dup_seen,dup_dropped,fec_repaired,fec_failed,keyframes,latency_measured_ms,latency_measured_p95_ms\n";
         emit csvLoggingChanged();
     }
     const double t = ((int64_t)chiaki_time_now_monotonic_us() - session_start_us) / 1e6;
@@ -748,7 +783,7 @@ void Stats::writeCsv(const QVariantMap &s)
         << f("requestedBitrate") << ',' << f("targetBitrate") << ','
         << str("fgState") << ',' << f("fpsGen") << ',' << f("fgPyrMs") << ',' << f("fgFlowMs") << ','
         << f("fgSynthMs") << ',' << f("fgCostMs") << ',' << f("fgDelayMs") << ','
-        << f("fpsOut1Low") << ',' << f("pacingMarginMs") << ',' << f("audioDelayMs") << ',' << f("fpsDistinct") << ',' << f("gpuDenoiseAvg") << ',' << f("fgWaitPct") << ',' << f("fgCallsPerSec") << ",\"" << str("fgWaitDetail") << "\",\"" << str("fgQueueDetail") << "\",\"" << str("fsrStatus") << "\"," << str("sceneCuts") << ',' << str("dupSeen") << ',' << str("dupDropped") << ',' << str("fecRepaired") << ',' << str("fecFailed") << ',' << str("keyframes") << '\n';
+        << f("fpsOut1Low") << ',' << f("pacingMarginMs") << ',' << f("audioDelayMs") << ',' << f("fpsDistinct") << ',' << f("gpuDenoiseAvg") << ',' << f("fgWaitPct") << ',' << f("fgCallsPerSec") << ",\"" << str("fgWaitDetail") << "\",\"" << str("fgQueueDetail") << "\",\"" << str("fsrStatus") << "\"," << str("sceneCuts") << ',' << str("dupSeen") << ',' << str("dupDropped") << ',' << str("fecRepaired") << ',' << str("fecFailed") << ',' << str("keyframes") << ',' << f("latencyMeasured") << ',' << f("latencyMeasuredP95") << '\n';
     out.flush();
 }
 

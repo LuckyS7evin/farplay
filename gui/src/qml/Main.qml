@@ -128,6 +128,27 @@ Item {
         stack.push(url, props || {});
     }
 
+    // FARPLAY: progression des tests (latence, optimisation) par-dessus le jeu
+    Rectangle {
+        z: 2500
+        visible: FarplayLab.running && FarplayLab.status !== ""
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 48
+        width: labText.implicitWidth + 40
+        height: labText.implicitHeight + 20
+        radius: height / 2
+        color: Qt.rgba(0.09, 0.08, 0.10, 0.85)
+        border.color: Qt.rgba(1, 0.42, 0.29, 0.55)
+        Text {
+            id: labText
+            anchors.centerIn: parent
+            text: FarplayLab.status
+            color: "#F5F1EE"
+            font.pixelSize: 18
+        }
+    }
+
     // FARPLAY: commandes de fenêtre intégrées (fenêtre sans barre de titre Windows)
     Loader {
         anchors.fill: parent

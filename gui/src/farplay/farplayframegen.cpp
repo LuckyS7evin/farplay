@@ -146,6 +146,33 @@ void FrameGen::setFlowQuality(int v)
     }
 }
 
+void FrameGen::noteDisplayTarget(int64_t now_us, double target_pts_s, double vsync_s)
+{
+    // En frame gen, une image B est visible dès l'image du milieu (A→B) : instant
+    // visé ≥ pts(B) − ½ intervalle. Sans frame gen : instant visé ≥ pts(B).
+    const double lead = internalActive() ? 0.5 / 30.0 : 0.0;
+    const int64_t shown_us = now_us + static_cast<int64_t>(vsync_s * 1e6);
+    double samples[kArrRec];
+    double pts_shown[kArrRec];
+    int n = 0;
+    {
+        QMutexLocker l(&arr_rec_mutex_);
+        for (ArrivalRec &r : arr_rec_) {
+            if (r.shown || r.pts - lead > target_pts_s)
+                continue;
+            r.shown = true;
+            const double ms = (shown_us - r.us) / 1000.0;
+            if (ms > 0.0 && ms < 500.0) {
+                samples[n] = ms;
+                pts_shown[n] = r.pts;
+                n++;
+            }
+        }
+    }
+    for (int i = 0; i < n; i++)
+        Stats::instance().noteMeasuredLatency(pts_shown[i], shown_us, samples[i]);
+}
+
 bool FrameGen::dropDuplicate(int64_t packet_size)
 {
     if (packet_size <= 0)
@@ -364,6 +391,11 @@ void FrameGen::setPacing(bool v)
 
 void FrameGen::noteSourceArrival(int64_t now_us, double pts_s, bool lost)
 {
+    {
+        QMutexLocker l(&arr_rec_mutex_);
+        arr_rec_[arr_rec_head_] = ArrivalRec{ pts_s, now_us, false };
+        arr_rec_head_ = (arr_rec_head_ + 1) % kArrRec;
+    }
     // A (affichée) et B (suivante) ont un retard d'environ une image : l'image
     // corrompue sera B puis A ; on tient sur les 3 prochaines images affichées.
     if (lost)

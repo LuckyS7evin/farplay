@@ -134,6 +134,13 @@ Rectangle {
                 color: overlay.s.fgActive ? overlay.cMint : overlay.cIvory
             }
 
+            Key { text: "Latence mesurée"; visible: overlay.s.latencyMeasured > 0 }
+            Val {
+                visible: overlay.s.latencyMeasured > 0
+                text: "réception → affichage %1 ms · p95 %2 ms".arg(overlay.n0(overlay.s.latencyMeasured)).arg(overlay.n0(overlay.s.latencyMeasuredP95))
+                color: overlay.s.latencyMeasured > 33 ? overlay.cAlert : overlay.cMint
+            }
+
             Key { text: "Attente FG"; visible: Farplay.devMode && !!overlay.s.fgWaitDetail && overlay.s.fgWaitPct > 0 }
             Val { text: overlay.s.fgWaitDetail || ""; color: overlay.cDim; visible: Farplay.devMode && !!overlay.s.fgWaitDetail && overlay.s.fgWaitPct > 0 }
 

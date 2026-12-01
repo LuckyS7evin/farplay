@@ -86,6 +86,11 @@ public:
     // précédente, d'après sa taille compressée) ? Jamais deux de suite.
     bool dropDuplicate(int64_t packet_size);
 
+    // Thread de rendu : instant visé (pts absolu du flux) au moment d'un rendu.
+    // Sert à mesurer la latence réelle de Farplay : réception d'une image →
+    // première image affichée qui la contient (image du milieu en frame gen).
+    void noteDisplayTarget(int64_t now_us, double target_pts_s, double vsync_s);
+
     // Présentation cadencée par l'horloge des images (frame gen ou lissage).
     bool timedPresentation() const { return internalActive() || pacing(); }
 
@@ -139,6 +144,12 @@ private:
     std::atomic<int> engine_sel_{1};
     std::atomic<int> fsr_motion_{0};
     std::atomic<bool> dedup_{true};
+    // Arrivées récentes (pts, instant) pour la latence mesurée (thread réception → rendu)
+    struct ArrivalRec { double pts = 0.0; int64_t us = 0; bool shown = true; };
+    static constexpr int kArrRec = 16;
+    ArrivalRec arr_rec_[kArrRec];
+    int arr_rec_head_ = 0;
+    QMutex arr_rec_mutex_;
     std::atomic<int> flow_quality_{1};
     // Tailles compressées récentes (médiane glissante) et dernière décision
     static constexpr int kSizes = 64;

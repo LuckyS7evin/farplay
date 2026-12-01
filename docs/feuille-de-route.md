@@ -53,10 +53,10 @@
 
 ## À faire (liste restante)
 
-- [ ] Outil de mesure de latence (appui simulé → écran)
+- [~] Outil de mesure de latence (🧪 appui simulé sur le stick droit → image reçue → affichée ; latence mesurée en continu dans l'overlay)
 - [ ] Éditeur de masque du HUD
 - [ ] Petit réseau de super-résolution entraîné sur le flux PS5
-- [ ] Optimisation automatique à la manière de PushFPS : banc qui teste chaque réglage et choisit le meilleur
+- [~] Optimisation automatique (🧪 5 configurations mesurées ~10 s, objectif image ou latence)
 - [ ] Anticrénelage SMAA, seulement si le crénelage reste visible avec NIS
 
 V2, avec un amendement du cahier des charges :

@@ -583,6 +583,54 @@ FocusScope {
                             color: Theme.dim
                         }
                     }
+                    FpSectionCard {
+                        iconName: "stats"
+                        title: "Mesures et optimisation"
+                        subtitle: page.overlay ? "Le menu se ferme pendant le test : restez en jeu, caméra libre, sans toucher la manette."
+                                               : "Disponible pendant une partie (ouvrez les réglages depuis le jeu)."
+                        FpSettingRow {
+                            title: "Test de latence"
+                            description: FarplayLab.latencyResult !== "" ? FarplayLab.latencyResult
+                                : "10 appuis simulés sur le stick droit : temps jusqu'à l'image reçue, puis jusqu'à l'affichage."
+                            FpButton {
+                                enabled: page.overlay && !FarplayLab.running
+                                text: "Lancer"
+                                onClicked: { root.closeSettingsOverlay(); FarplayLab.startLatencyTest() }
+                            }
+                        }
+                        FpSettingRow {
+                            divider: true
+                            title: "Optimisation automatique"
+                            description: FarplayLab.tuneBest !== "" ? FarplayLab.tuneBest
+                                : "Essaie chaque moteur et agrandisseur ~10 s, mesure fluidité, latence et GPU, puis applique le meilleur."
+                            Row {
+                                spacing: Theme.unit
+                                FpSegmented {
+                                    id: tuneGoal
+                                    model: ["Image", "Latence"]
+                                    currentIndex: 0
+                                }
+                                FpButton {
+                                    enabled: page.overlay && !FarplayLab.running
+                                    text: "Lancer"
+                                    onClicked: { root.closeSettingsOverlay(); FarplayLab.startAutoTune(tuneGoal.currentIndex) }
+                                }
+                            }
+                        }
+                        Repeater {
+                            model: FarplayLab.tuneResults
+                            FpSettingRow {
+                                required property var modelData
+                                divider: true
+                                title: modelData.label
+                                description: (modelData.ok ? "OK" : "Écarté : " + modelData.reason)
+                                    + " · %1 i/s · 1 % bas %2 · latence %3 ms · GPU %4 ms"
+                                        .arg(Math.round(modelData.fps)).arg(Math.round(modelData.low1))
+                                        .arg(modelData.latency > 0 ? Math.round(modelData.latency) : "—")
+                                        .arg(modelData.gpu.toFixed(1))
+                            }
+                        }
+                    }
                 }
 
                 // ── Couleur & HDR ───────────────────────────────────────

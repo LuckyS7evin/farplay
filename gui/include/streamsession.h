@@ -383,6 +383,14 @@ class StreamSession : public QObject
 		void ReadMic(const QByteArray &micdata);
 
 		void BlockInput(bool block) { input_block = block ? 1 : 2; SendFeedbackState(); }
+		// FARPLAY: test de latence — pousse le stick droit (axe X, sens `direction`)
+		// pendant `ms` millisecondes, comme un appui simulé.
+		void FarplayStickPulse(int direction, int ms)
+		{
+			keyboard_state.right_x = direction > 0 ? 0x7fff : -0x7fff;
+			SendFeedbackState();
+			QTimer::singleShot(ms, this, [this]() { keyboard_state.right_x = 0; SendFeedbackState(); });
+		}
 
 	signals:
 		void FfmpegFrameAvailable();
